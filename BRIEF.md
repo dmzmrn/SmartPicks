@@ -300,19 +300,21 @@ ReportsModule({
 
 ### 7.2 State machine
 1. **Initial:** no draws loaded → upload card visible, Generate Report disabled, empty state below
-2. **Loaded:** draws parsed → upload card shows file chip + count, Generate Report enabled
+2. **Loaded:** draws parsed, or saved draws found for this game (Section 8) → upload card shows file chip + count, Generate Report enabled
 3. **Generated:** Generate clicked → all charts render below upload card
 
 **Reset rules:**
-- Switching the parent's `pick`/`max` resets state (the file isn't valid for a different game)
-- Clicking "Clear" resets state but keeps preset
+- Switching the parent's `pick`/`max` resets the report and shows that game's own saved draws, if any (a file is only valid for its own game)
+- Clicking "Clear" resets state, keeps the preset and forgets this game's saved draws
+- A file with no valid draws only shows the error; the loaded draws, their saved copy and any report on screen stay
 
 ### 7.3 File upload card
 - `Card` with shadcn `Button` (`variant="outline"` initially, `"secondary"` once loaded → "Replace file")
 - `Button variant="ghost" size="sm"` "Load demo data" — uses `sampleDraws6_58` for 6/58, otherwise `generateMockDraws(pick, max, 30)`
 - `Button variant="ghost" size="sm"` "Clear" (when loaded)
+- Description ends with "Loaded draws stay saved in this browser for this game until you press Clear."
 - Inline file-chip after upload: `{filename} · {N} draws loaded`
-- Inline error (red bordered alert) if no valid draws found
+- Inline error (red bordered alert) if the file has no valid draws, naming it: "No valid {pick}-number draws between 1 and {max} found in {filename}."
 - Footer row: status hint left, "Generate Report" button right (`disabled={!hasDraws}`)
 
 ### 7.4 Parser
@@ -411,9 +413,12 @@ Per game key (`{pick}-{max}`):
 ```
 lotto-excluded-combos:{key}      → JSON array of combos (number[][])
 lotto-exclusion-settings:{key}   → JSON { mode: "off"|"all-time"|"recent", recentN: number }
+lotto-loaded-draws:{key}         → JSON { fileName: string, draws: number[][], winners: (number|null)[] }
 ```
 
 **Load on mount + on preset change.** Validate parsed JSON shape; fall back to defaults on error. Log `console.error` on write failure (storage full / private mode).
+
+**Loaded draws** (an uploaded file or demo data) are saved by the handler that loads, replaces or clears them — never by an effect, so a mount or a game switch can't write over a saved record. `winners` is empty (no winner column, as in demo data) or one entry per draw. The record loads all or nothing: any invalid draw, winner count or field loads as no draws.
 
 ---
 
@@ -426,7 +431,7 @@ lotto-exclusion-settings:{key}   → JSON { mode: "off"|"all-time"|"recent", rec
 - **localStorage failures:** silent fallback with `console.error`, never crash
 - **Clipboard API:** if `navigator.clipboard` unavailable, fall back to hidden-textarea + `document.execCommand("copy")`
 - **Crypto API:** if `crypto.getRandomValues` is unavailable, generation throws — no `Math.random()` fallback (CLAUDE.md §5)
-- **Game switch in Reports:** auto-reset uploaded draws (a 6/58 file isn't valid for 6/42)
+- **Game switch in Reports:** each game keeps its own saved draws, so a 6/58 file never shows for 6/42; the report resets
 - **BigInt formatting:** for jackpot odds `C(58, 6)`, use BigInt factorials and `Number()` only at format time
 
 ---
@@ -500,7 +505,8 @@ project-root/
 ### Reports
 - [ ] Generate Report button is `disabled` until a file is loaded OR demo data is loaded
 - [ ] All 5 charts render correctly with sample data
-- [ ] Switching the parent's preset resets the Reports state
+- [ ] Switching the parent's preset resets the report and shows that game's own saved draws
+- [ ] Loaded draws (file or demo) are still loaded after a reload, per game, on Reports and Dashboard; Clear forgets them; a file with no valid draws keeps the loaded ones and names the file in the error
 - [ ] Frequency chart highlights hottest and coldest numbers
 - [ ] Heatmap intensity scales with frequency; cells have hover effect
 - [ ] Sort pills in Past Draws table cycle asc/desc on second click

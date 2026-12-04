@@ -20,6 +20,8 @@ import {
   saveSettings,
   loadHistory,
   saveHistory,
+  loadDraws,
+  saveDraws,
   HISTORY_LIMIT,
 } from "@/lib/storage";
 
@@ -71,9 +73,10 @@ export default function App() {
     setRelaxed([]);
     setJackpotText("");
     setHistory(loadHistory(config.pick, config.max));
-    setDraws([]);
-    setDrawWinners([]);
-    setDrawsFileName("");
+    const savedDraws = loadDraws(config.pick, config.max);
+    setDraws(savedDraws.draws);
+    setDrawWinners(savedDraws.winners);
+    setDrawsFileName(savedDraws.fileName);
   }, [config.pick, config.max]);
 
   useEffect(() => {
@@ -140,11 +143,17 @@ export default function App() {
     [allExcludedSet]
   );
 
-  const handleDrawsChange = useCallback((newDraws, name, winners = []) => {
-    setDraws(newDraws);
-    setDrawsFileName(name);
-    setDrawWinners(winners);
-  }, []);
+  // Saved only when draws are loaded, replaced or cleared, never from an
+  // effect, so a mount or a game switch can't write over a saved record.
+  const handleDrawsChange = useCallback(
+    (newDraws, name, winners = []) => {
+      setDraws(newDraws);
+      setDrawsFileName(name);
+      setDrawWinners(winners);
+      saveDraws(config.pick, config.max, { fileName: name, draws: newDraws, winners });
+    },
+    [config.pick, config.max]
+  );
 
   const handleClearHistory = useCallback(() => setHistory([]), []);
 

@@ -573,6 +573,69 @@ means earlier rows changed; worth a check against PCSO's records.
 
 ---
 
+## 2026-12-04 — Remember loaded draws
+
+Built test-first; the owner approved the plan, the card wording and the
+bad-file behaviour before any code.
+
+### 1. Saved draws per game (`src/lib/storage.js`, `src/App.jsx`)
+
+**Before:** draws loaded on Reports (a file or demo data) lived only in
+memory; a reload or a game switch dropped them, so Reports and Dashboard
+needed the file again.
+**After:** `loadDraws` / `saveDraws` keep them per game under
+`lotto-loaded-draws:{pick}-{max}` as `{ fileName, draws, winners }` (BRIEF §8).
+A game switch loads that game's record; the handler that loads, replaces or
+clears draws saves them, never an effect. A record loads all or nothing.
+
+### 2. Reports upload card (UI)
+
+- The description ends with "Loaded draws stay saved in this browser for this
+  game until you press Clear."
+- A file with no valid draws now only shows the error, naming the file; the
+  loaded draws, their saved copy and any report on screen stay. Before, it
+  cleared them, which would now also have erased the saved copy.
+
+**Verified by** `storage.test.js` (20 tests, in-memory storage stub): round
+trips with winner counts and for demo data without; games kept apart; a
+cleared record loads empty; 13 damaged records (a number above the max or 0,
+five numbers, a repeat, a number as text or fractional, misaligned, negative
+or fractional winner counts, wrong field types, a bare list) and unreadable
+JSON all load as no draws; a refused write logs and doesn't throw. No engine
+code changed, so the §5 10k-iteration harness is unchanged. `npm test` →
+**82/82** (62 → 82); build clean.
+
+**Checked in Chrome** (dev server, 1568 px wide, light theme): a made-up
+3-draw file with winner counts survived reloads on Reports and Dashboard; a
+made-up `results.csv` with no draws showed "No valid 6-number draws between 1
+and 58 found in results.csv." while the chip, the 5 charts and the saved copy
+stayed; 6/42 started empty, kept its demo data (30 draws) across a reload, and
+6/58 got its file back on switching; 6/58 demo data (40 draws) survived a
+reload; Clear left an empty record and an empty card after a reload; no
+console errors after a reload. The site's storage was restored afterwards.
+
+### As built
+
+- Matches the approved plan and design. Not checked at phone width or in dark
+  mode; the change is one sentence in existing styles.
+- The record holds the parsed draws, not the file; nothing leaves the browser.
+- If the browser refuses to save (storage full, private mode), the draws work
+  for the visit but aren't remembered, per BRIEF §9.
+
+### Findings (not fixed here)
+
+- **On the dev server, a reload wipes the open game's excluded combos.** Seen
+  twice on 6/58: a stored combo read `[]` after a dev reload, while the
+  production build (`vite preview`) kept it. Likely cause: `React.StrictMode`
+  runs mount effects twice in dev, and the save effects in `App.jsx` write the
+  empty starting state before the second load reads it. History and settings
+  use the same pattern, so they likely behave the same (not checked). The
+  published site is unaffected, but dev-server checks of those lists mislead.
+- **BRIEF §8 doesn't list `lotto-generation-history:{key}`,** which the code
+  has stored since the dashboard was added.
+
+---
+
 ## Template for future entries
 
 ```markdown
