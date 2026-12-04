@@ -13,10 +13,21 @@ import Ball, { BallLegend } from "@/components/ball";
 import ResultStats from "@/components/result-stats";
 import ScoreBadge from "@/components/score-badge";
 import { computeStats } from "@/lib/stats";
-import { scoreRow, BIRTHDAY_RANGE_MAX } from "@/lib/scoring";
+import { scoreRow, expectedJackpotShare, BIRTHDAY_RANGE_MAX } from "@/lib/scoring";
+import { parsePesoAmount } from "@/lib/parsing";
 import { handleCopy } from "@/lib/clipboard";
 
 const COPIED_FEEDBACK_MS = 1500;
+const JACKPOT_INPUT_MAX_LENGTH = 20;
+
+const compactPesoFormat = new Intl.NumberFormat("en-PH", {
+  style: "currency",
+  currency: "PHP",
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+const formatShare = (share) => `${(share * 100).toFixed(1)}%`;
 
 const RELAXED_LABELS = {
   digit: "ending-digit diversity",
@@ -53,9 +64,36 @@ function IconAction({ label, onClick, disabled, children }) {
   );
 }
 
-function ResultRow({ index, picks, relaxed, max, onCopy, onExclude, isSaved, isCopied }) {
+function ShareKept({ share, jackpot }) {
+  return (
+    <div className="text-xs text-muted-foreground">
+      <p>
+        Keeps <span className="font-medium tabular-nums text-foreground">{formatShare(share)}</span>
+      </p>
+      {jackpot !== null && (
+        <p className="font-medium tabular-nums text-foreground">
+          ≈ {compactPesoFormat.format(jackpot * share)}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ResultRow({
+  index,
+  picks,
+  relaxed,
+  max,
+  jackpotWinnersPerDraw,
+  jackpot,
+  onCopy,
+  onExclude,
+  isSaved,
+  isCopied,
+}) {
   const stats = computeStats(picks, max);
   const { score, label } = scoreRow(picks, relaxed, picks.length, max);
+  const shareKept = expectedJackpotShare(picks, picks.length, max, jackpotWinnersPerDraw);
   return (
     <li className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:gap-5">
       <span className="w-6 text-xs font-medium tabular-nums text-muted-foreground">
@@ -70,7 +108,10 @@ function ResultRow({ index, picks, relaxed, max, onCopy, onExclude, isSaved, isC
         <ResultStats stats={stats} />
       </div>
       <div className="flex items-center justify-between gap-4 sm:justify-end">
-        <ScoreBadge score={score} label={label} />
+        <div className="w-24 shrink-0 space-y-1.5">
+          <ScoreBadge score={score} label={label} />
+          {shareKept !== null && <ShareKept share={shareKept} jackpot={jackpot} />}
+        </div>
         <div className="flex gap-1">
           <IconAction label={isCopied ? "Copied" : "Copy numbers"} onClick={onCopy}>
             {isCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
@@ -96,6 +137,40 @@ function SwitchRow({ id, label, hint, checked, onCheckedChange }) {
         <span className="block text-xs font-normal text-muted-foreground">{hint}</span>
       </Label>
       <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} />
+    </div>
+  );
+}
+
+function JackpotField({ value, onChange }) {
+  const isUnreadable = value.trim() !== "" && parsePesoAmount(value) === null;
+  return (
+    <div className="space-y-2">
+      <Label htmlFor="jackpot">Current jackpot (optional)</Label>
+      <div className="relative">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground"
+        >
+          ₱
+        </span>
+        <Input
+          id="jackpot"
+          className="pl-7 tabular-nums"
+          inputMode="decimal"
+          autoComplete="off"
+          maxLength={JACKPOT_INPUT_MAX_LENGTH}
+          placeholder="49,500,000"
+          value={value}
+          aria-invalid={isUnreadable}
+          aria-describedby="jackpot-hint"
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </div>
+      <p id="jackpot-hint" className="text-xs text-muted-foreground">
+        {isUnreadable
+          ? "Type the amount in pesos, e.g. 49,500,000."
+          : "Shows what each ticket would keep if it wins."}
+      </p>
     </div>
   );
 }
@@ -128,6 +203,9 @@ export default function GenerateTab({
   onGenerate,
   excludedSet,
   onExcludeRow,
+  jackpotWinnersPerDraw,
+  jackpotText,
+  setJackpotText,
 }) {
   const [orientation, setOrientation] = useState("horizontal");
   const [sep, setSep] = useState(", ");
@@ -136,6 +214,9 @@ export default function GenerateTab({
   const [rowSaved, setRowSaved] = useState(null);
 
   const sCount = setsCount === 1 ? "" : "s";
+  const hasWinnerData = Boolean(jackpotWinnersPerDraw);
+  const showsBallLegend = max > BIRTHDAY_RANGE_MAX;
+  const jackpot = parsePesoAmount(jackpotText);
 
   const formatAll = () => {
     const lines = results.map((r) => r.picks.map(formatNumber).join(sep));
@@ -202,6 +283,7 @@ export default function GenerateTab({
               onValueChange={(v) => setSetsCount(v[0])}
             />
           </div>
+          {hasWinnerData && <JackpotField value={jackpotText} onChange={setJackpotText} />}
           <Button size="lg" disabled={loading} onClick={onGenerate} className="w-full">
             {loading ? "Generating…" : `Generate ${setsCount} pick${sCount}`}
           </Button>
@@ -271,6 +353,8 @@ export default function GenerateTab({
                     picks={r.picks}
                     relaxed={r.relaxed}
                     max={max}
+                    jackpotWinnersPerDraw={jackpotWinnersPerDraw}
+                    jackpot={jackpot}
                     onCopy={() => copyRow(i)}
                     onExclude={() => excludeRow(i)}
                     isSaved={excludedSet.has(r.picks.join("-")) || rowSaved === i}
@@ -280,9 +364,15 @@ export default function GenerateTab({
               </ul>
             )}
           </CardContent>
-          {results.length > 0 && max > BIRTHDAY_RANGE_MAX && (
-            <div className="border-t px-6 py-3">
-              <BallLegend />
+          {results.length > 0 && (showsBallLegend || hasWinnerData) && (
+            <div className="space-y-2 border-t px-6 py-3">
+              {showsBallLegend && <BallLegend />}
+              {hasWinnerData && (
+                <p className="text-xs text-muted-foreground">
+                  Keeps = your expected share of the jackpot if that ticket wins, since other
+                  players may hold the same ticket. Based on an average draw, before any tax.
+                </p>
+              )}
             </div>
           )}
         </Card>

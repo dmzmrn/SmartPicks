@@ -49,6 +49,7 @@ export default function App() {
   const [results, setResults] = useState([]);
   const [relaxed, setRelaxed] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [jackpotText, setJackpotText] = useState("");
 
   const [excluded, setExcluded] = useState([]);
   const [mode, setMode] = useState("off");
@@ -68,6 +69,7 @@ export default function App() {
     setRecentN(s.recentN);
     setResults([]);
     setRelaxed([]);
+    setJackpotText("");
     setHistory(loadHistory(config.pick, config.max));
     setDraws([]);
     setDrawWinners([]);
@@ -218,6 +220,9 @@ export default function App() {
                 onGenerate={handleGenerate}
                 excludedSet={allExcludedSet}
                 onExcludeRow={handleExcludeRow}
+                jackpotWinnersPerDraw={config.jackpotWinnersPerDraw}
+                jackpotText={jackpotText}
+                setJackpotText={setJackpotText}
               />
             </TabsContent>
 

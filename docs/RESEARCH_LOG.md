@@ -479,6 +479,100 @@ errors; Reports/Dashboard (and recharts) still load lazily.
 
 ---
 
+## 2026-12-04 — What the crowd score is worth: expected jackpot share
+
+Closes open question **10**. Built test-first; the screen design was approved
+by the project owner before any screen code.
+
+### 1. Expected share of the jackpot (`src/lib/scoring.js`, `src/lib/presets.js`)
+
+**Before:** the 0–100 score was a rank only; nothing said what 83 vs 96 is
+worth.
+**After:** `expectedJackpotShare()` returns the expected share of the jackpot a
+ticket keeps if it wins. The other holders of the winning ticket number
+K ~ Poisson(m), m = jackpot winners per draw × crowd index, and the jackpot is
+split evenly, so E[1/(1+K)] = (1 − e^(−m))/m. `null` for games without winner
+data and for evenly spaced tickets (off the crowd model's scale).
+
+**Data** — `jackpotWinnersPerDraw` on the presets, from the owner's current
+files, evenly spaced draws left out as in the fit:
+
+| Game | Winners / draws | Per draw |
+|---|---|---|
+| 6/58 | 62 / 1,556 | 0.0398 |
+| 6/55 | 75 / 1,572 | 0.0477 |
+
+6/49, 6/45, 6/42 and Custom have no winner data; the figure is hidden there.
+
+**6/58, average draw:**
+
+| Numbers in 1–31 | Score | Crowd index | Keeps if it wins |
+|---|---|---|---|
+| 0 | 100 | 0.15× | 99.70% |
+| 1 | 96 | 0.24× | 99.52% |
+| 2 | 83 | 0.40× | 99.21% |
+| 3 | 57 | 0.65× | 98.72% |
+| 4 | 27 | 1.06× | 97.92% |
+| 5 | 7 | 1.73× | 96.63% |
+| 6 | 1 | 11.44× | 80.31% |
+
+An average ticket keeps 98.03%. Reading: the score is a rank, not money. From
+83 to 100 adds half a percent; the losses sit at the bottom (all six in 1–31,
+and evenly spaced tickets: 433 winners got 0.23% each).
+
+**Verified by** `scoring.test.js`: closed form vs the Poisson series term by
+term to 12 decimals (m = 1e-9 … 10); 10k simulated splits per m ∈ {0.45, 2}
+with crypto RNG, inside 5σ; 6/58 values pinned from an independent
+computation (existing `crowdIndex` + the series); strictly decreasing with
+birthday count and within (0, 1]; `null` cases; only 6/58 and 6/55 carry a
+rate. `parsing.test.js`: `parsePesoAmount` accepts grouped amounts with or
+without ₱ and rejects empty, negative, zero, exponent, suffix ("49.5M") and
+overflowing input. `npm test` → **62/62** (54 → 62); build clean.
+
+### 2. Generate tab and How it works (UI)
+
+- Settings: optional **Current jackpot** box (₱ prefix) on 6/58 and 6/55 only;
+  unreadable text swaps the hint to "Type the amount in pesos, e.g.
+  49,500,000."; not persisted, cleared on game switch.
+- Each row, under the score: **Keeps 99.2%**, plus **≈ ₱49.1M** once a jackpot
+  is typed (compact PHP format).
+- Under the list: one line explaining Keeps (average draw, before any tax).
+- How it works → The crowd score: a new paragraph on what the score is worth.
+
+**Checked in Chrome** (dev server, 1920 px wide, light theme): on 6/58 every
+row's Keeps matched its birthday count and every ₱ figure matched the expected
+value for a ₱49.5M jackpot; "50M" swapped the hint and hid the ₱ figures; 6/49
+hid the box, figures and note; 6/55 showed them; switching games cleared the
+box; no console errors after a reload.
+
+### 3. Crowd model re-fit check
+
+Re-ran `scripts/calibrate-crowd-model.mjs` on the current files: β = 0.523 ±
+0.100 (×1.69), γ = 1.352 ± 0.295 (×3.87) vs the shipped 0.49 / 1.40, inside one
+standard error. Constants unchanged.
+
+**Data note for the owner:** `6-58.txt` changed since the 2026-09-27 fit (then
+1,514 draws and 64 winners; now 1,556 and 62). More draws with fewer winners
+means earlier rows changed; worth a check against PCSO's records.
+
+### As built
+
+- Matches the approved design. Not checked at phone width or in dark mode in
+  the browser; both rely only on the existing responsive layout and theme
+  tokens.
+- UI strings stay inline: the app is English-only (BRIEF §12) and every
+  component does the same.
+- Later: the Dashboard scorecard still shows only the score.
+
+### Open questions added
+
+11. **Average-draw figures understate big-jackpot splits.** Rollover jackpots
+    draw more players, so splits are likelier exactly when the prize is
+    biggest. Modelling winners per draw against jackpot size needs jackpot
+    amounts per draw; the current files carry only numbers and winner counts.
+
+---
+
 ## Template for future entries
 
 ```markdown

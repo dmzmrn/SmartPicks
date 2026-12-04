@@ -193,6 +193,7 @@ shadcn `Tabs`: `generate` | `excluded` | `reports` | `info`.
 - shadcn `Switch` "Avoid birthday range (1–31)" — defaults ON
 - shadcn `Switch` "Avoid 3+ consecutive" — defaults ON
 - shadcn `Slider` "Sets" range `[1, 20]`, default `5`, with right-aligned numeric label
+- `Input` "Current jackpot (optional)" with a `₱` prefix — only for games with `jackpotWinnersPerDraw` (6/58, 6/55). Read by `parsePesoAmount` (digits, comma/space grouping, optional ₱); unreadable text swaps the hint to "Type the amount in pesos, e.g. 49,500,000." Not persisted; cleared on game switch.
 
 **Generate Button:** full-width primary `Button` inside the settings card, label `Generate {n} pick{s}`. Disabled while loading. Loading state label: "Generating…".
 
@@ -209,6 +210,7 @@ shadcn `Tabs`: `generate` | `excluded` | `reports` | `info`.
   - **Ball row:** 40px circles; numbers 32+ use the accent fill (`bg-primary`), 1–31 stay neutral (`bg-secondary` + border). A legend under the list explains it.
   - **Stats line** (12px, muted labels, foreground values): `Sum` `z` `Low/High` `Even/Odd` `Span`
 - **Crowd score** (`src/lib/scoring.js`): 0–100 number + label + thin accent meter. Score = share of all combinations more crowded than this one (calibrated model — see `docs/RESEARCH_LOG.md`, 2026-09-27)
+- **Keeps** (games with winner data only), under the crowd score: `Keeps {x.x}%` from `expectedJackpotShare` (§5), plus `≈ ₱{compact}` once a jackpot is typed. Hidden for evenly spaced tickets. Under the list, one line explains it: expected share of the jackpot if that ticket wins, since others may hold it; average draw, before any tax.
 - Per-row Copy icon button (tooltip) → check icon for 1.5s
 - Per-row Exclude icon button (tooltip) → check icon + disabled when in excluded set
 
@@ -269,7 +271,7 @@ Lazy-load: `const ReportsModule = lazy(() => import("./modules/reports/ReportsMo
 Vertical Cards. Required sections (in order):
 
 1. **What this tool does** — Anti-jackpot-splitting framing
-2. **The crowd score** — calibrated model, what the number means
+2. **The crowd score** — calibrated model, what the number means, and what it is worth (expected jackpot share; describes an average draw)
 3. **Avoid birthday range (tiered weights)** — Explain the 0.18/0.40/1.0 scheme with marginal probabilities
 4. **Avoid 3+ consecutive** — Visual pattern avoidance
 5. **Evenly spaced patterns (always on)** — the 433-winner draw
@@ -484,6 +486,7 @@ project-root/
 - [ ] Generate produces N sets respecting both toggles
 - [ ] Warning banner appears when any filter was relaxed (and only mentions filters that were actually on)
 - [ ] Per-row stats line shows correct z-score; crowd score matches `scoreRow`
+- [ ] On 6/58 and 6/55 each row shows `Keeps x.x%` under its score and a typed jackpot adds `≈ ₱` amounts; unreadable input swaps the hint; the box, figures and note are hidden on 6/49, 6/45, 6/42 and Custom; switching game clears the box
 - [ ] Copy works in both orientations with custom separator; separator field disabled in vertical mode
 - [ ] Per-row Exclude button toggles to "✓ Saved"; Excluded tab badge count updates immediately
 - [ ] Recent-only mode honors N; switching modes is instant; status line updates correctly
