@@ -1,5 +1,6 @@
 import { sumStats } from "./stats.js";
 import { hasArithmeticPattern } from "./patterns.js";
+import { canMeetBirthdayLimit, exceedsBirthdayLimit } from "./scoring.js";
 
 export const randUnit = () => {
   // Spec §5: cryptographically secure randomness only — no Math.random fallback.
@@ -57,9 +58,11 @@ const hasDigitRepeat = (picks, threshold = 4) => {
   return counts.some((c) => c >= threshold);
 };
 
+// The birthday-range limit drops first: a game whose numbers all sit in 1–31
+// can't meet it, and dropping it must not take the other filters with it.
 // The arithmetic-pattern filter drops last: evenly spaced tickets are the
 // most-shared combinations on record (see patterns.js).
-const FILTER_DROP_ORDER = ["digit", "spread", "consecutive", "sum", "pattern"];
+const FILTER_DROP_ORDER = ["birthday", "digit", "spread", "consecutive", "sum", "pattern"];
 const ATTEMPT_BUDGET = 1000;
 
 const passesFilters = ({
@@ -82,6 +85,7 @@ const passesFilters = ({
   if (lowCount === pick) return false;
   if (!avoidBirthdays && lowCount === 0) return false;
 
+  if (active.birthday && exceedsBirthdayLimit(sorted)) return false;
   if (active.sum) {
     const { mean, stddev } = sumStats(pick, max);
     if (sum < mean - 1.5 * stddev || sum > mean + 2.75 * stddev) return false;
@@ -111,16 +115,22 @@ export const generatePick = ({
   const items = Array.from({ length: max }, (_, i) => i + 1);
   const weights = buildWeights(max, avoidBirthdays);
 
+  // The birthday-range limit applies only with the toggle on. On a game that
+  // can't meet it, it starts out dropped: being first in FILTER_DROP_ORDER,
+  // that means starting at stage 1, with no attempts spent on it.
+  const birthdayLimitApplies = avoidBirthdays && canMeetBirthdayLimit(pick, max);
   const active = {
+    birthday: birthdayLimitApplies,
     sum: true,
     spread: true,
     digit: true,
     consecutive: true,
     pattern: true,
   };
-  const relaxed = [];
+  const relaxed = avoidBirthdays && !birthdayLimitApplies ? ["birthday"] : [];
+  const firstStage = birthdayLimitApplies ? 0 : 1;
 
-  for (let stage = 0; stage <= FILTER_DROP_ORDER.length; stage++) {
+  for (let stage = firstStage; stage <= FILTER_DROP_ORDER.length; stage++) {
     for (let attempt = 0; attempt < ATTEMPT_BUDGET; attempt++) {
       const sample = weightedSample(items, weights, pick);
       if (

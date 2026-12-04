@@ -125,7 +125,7 @@ const sumStats = (pick, max) => {
 ```
 
 ### Filter cascade
-Per attempt budget = **1000** attempts per stage. If a stage exhausts, drop filters in this order and retry: **digit → spread → consecutive → sum → pattern**. Hard filters (parity, all-low, excluded set) never drop.
+Per attempt budget = **1000** attempts per stage. If a stage exhausts, drop filters in this order and retry: **birthday → digit → spread → consecutive → sum → pattern**. The birthday-range limit goes first so that dropping it never takes the other filters with it; on a game that can't meet it (fewer than `pick − 3` numbers above 31, e.g. Custom 6/30) it starts out dropped, with no attempts spent. Hard filters (parity, all-low, excluded set) never drop.
 
 Return `{ picks: number[], relaxed: string[] } | null`.
 
@@ -142,8 +142,9 @@ Return `{ picks: number[], relaxed: string[] } | null`.
 | 7 | **3+ consecutive run** | toggle ON, droppable | No run of 3 consecutive integers in sorted picks |
 | 8 | **Excluded set** | always on, hard | Reject if `picks.join("-")` is in active excluded Set |
 | 9 | **Arithmetic pattern** | always on, droppable (last) | Reject if ≥ `max(4, pick − 1)` numbers are evenly spaced (e.g. 09·18·27·36·45·54 — 433 PCSO jackpot winners, 1 Oct 2022). `src/lib/patterns.js` |
+| 10 | **Birthday-range limit** | toggle ON, droppable (first) | Reject if ≥ 4 numbers are in 1–31 (`exceedsBirthdayLimit`, `src/lib/scoring.js`). On 6/58 that is exactly the Weak band. Starts out dropped where `canMeetBirthdayLimit(pick, max)` is false. |
 
-**Reporting `relaxed[]`:** filter out `"consecutive"` if `avoidSequential` was OFF (not a real relaxation).
+**Reporting `relaxed[]`:** filter out `"consecutive"` if `avoidSequential` was OFF (not a real relaxation). `"birthday"` is never added while `avoidBirthdays` is OFF.
 
 ### Per-result statistics (for the badge)
 ```js
@@ -190,7 +191,7 @@ shadcn `Tabs`: `generate` | `excluded` | `reports` | `info`.
 ### 6.4 Generate tab
 
 **Options Card:**
-- shadcn `Switch` "Avoid birthday range (1–31)" — defaults ON
+- shadcn `Switch` "Avoid birthday range (1–31)" — defaults ON; hint "Favors 32+ and rejects tickets with 4+ numbers from 1–31."
 - shadcn `Switch` "Avoid 3+ consecutive" — defaults ON
 - shadcn `Slider` "Sets" range `[1, 20]`, default `5`, with right-aligned numeric label
 - `Input` "Current jackpot (optional)" with a `₱` prefix — only for games with `jackpotWinnersPerDraw` (6/58, 6/55). Read by `parsePesoAmount` (digits, comma/space grouping, optional ₱); unreadable text swaps the hint to "Type the amount in pesos, e.g. 49,500,000." Not persisted; cleared on game switch.
@@ -272,7 +273,7 @@ Vertical Cards. Required sections (in order):
 
 1. **What this tool does** — Anti-jackpot-splitting framing
 2. **The crowd score** — calibrated model, what the number means, and what it is worth (expected jackpot share; describes an average draw)
-3. **Avoid birthday range (tiered weights)** — Explain the 0.18/0.40/1.0 scheme with marginal probabilities
+3. **Avoid birthday range (tiered weights)** — Explain the 0.18/0.40/1.0 scheme with marginal probabilities, and the 4-number limit (exactly the Weak band on 6/58)
 4. **Avoid 3+ consecutive** — Visual pattern avoidance
 5. **Evenly spaced patterns (always on)** — the 433-winner draw
 6. **Statistical balance (always on)** — Asymmetric sum window, parity, low/high
@@ -491,6 +492,7 @@ project-root/
 - [ ] Custom game accepts pick `[1, 20]`, max `[2, 99]`, with `pick ≤ max`
 - [ ] Generate produces N sets respecting both toggles
 - [ ] Warning banner appears when any filter was relaxed (and only mentions filters that were actually on)
+- [ ] With Avoid birthday range on, no ticket has 4+ numbers from 1–31; on a game that can't meet that (e.g. Custom 6/30), only the birthday-range limit is relaxed and the banner names it
 - [ ] Per-row stats line shows correct z-score; crowd score matches `scoreRow`
 - [ ] On 6/58 and 6/55 each row shows `Keeps x.x%` under its score and a typed jackpot adds `≈ ₱` amounts; unreadable input swaps the hint; the box, figures and note are hidden on 6/49, 6/45, 6/42 and Custom; switching game clears the box
 - [ ] Copy works in both orientations with custom separator; separator field disabled in vertical mode

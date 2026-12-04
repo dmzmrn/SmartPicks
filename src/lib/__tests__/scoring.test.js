@@ -4,6 +4,8 @@ import {
   crowdIndex,
   expectedShareGivenCoWinners,
   expectedJackpotShare,
+  exceedsBirthdayLimit,
+  canMeetBirthdayLimit,
 } from "../scoring.js";
 import { generatePick, weightedSample, randUnit } from "../generator.js";
 import { PRESETS } from "../presets.js";
@@ -220,5 +222,44 @@ describe("expected jackpot share — what a ticket keeps if it wins", () => {
     for (const key of ["6/49", "6/45", "6/42", "custom"]) {
       expect(PRESETS[key].jackpotWinnersPerDraw).toBeUndefined();
     }
+  });
+});
+
+describe("exceedsBirthdayLimit — the generator's birthday-range limit (spec §5)", () => {
+  it.each([
+    ["three from 1–31, with 31 the top of the range", [5, 12, 31, 32, 40, 58], false],
+    ["four from 1–31", [5, 12, 30, 31, 40, 58], true],
+    ["none from 1–31, with 32 just above the range", [32, 33, 40, 45, 51, 58], false],
+    ["all six from 1–31", [1, 9, 17, 23, 30, 31], true],
+  ])("%s", (_, picks, expected) => {
+    expect(exceedsBirthdayLimit(picks)).toBe(expected);
+  });
+
+  it("on 6/58 it rejects exactly the Weak band, for 0 to 6 numbers from 1–31", () => {
+    const ticketsByBirthdayCount = [
+      [32, 35, 41, 46, 52, 58],
+      [7, 35, 41, 46, 52, 58],
+      [7, 19, 41, 46, 52, 58],
+      [7, 19, 26, 46, 52, 58],
+      [7, 19, 26, 30, 52, 58],
+      [7, 19, 26, 30, 31, 58],
+      [3, 7, 19, 26, 30, 31],
+    ];
+    for (const ticket of ticketsByBirthdayCount) {
+      const isWeak = scoreRow(ticket, [], 6, 58).label === "Weak";
+      expect(isWeak).toBe(exceedsBirthdayLimit(ticket));
+    }
+  });
+});
+
+describe("canMeetBirthdayLimit — enough numbers above 31 to fill the rest of a ticket", () => {
+  it.each([
+    ["6/58 has 27 numbers above 31", 6, 58, true],
+    ["6/34 has exactly the 3 it needs", 6, 34, true],
+    ["6/33 has 2 of the 3 it needs", 6, 33, false],
+    ["6/30 has none", 6, 30, false],
+    ["3/20 can't exceed 3 numbers from 1–31 at all", 3, 20, true],
+  ])("%s", (_, pick, max, expected) => {
+    expect(canMeetBirthdayLimit(pick, max)).toBe(expected);
   });
 });

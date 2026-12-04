@@ -76,7 +76,9 @@ export default function InfoTab() {
             <p>
               Numbers 1–12 are sampled with weight <Figure>0.18</Figure>, 13–31 with{" "}
               <Figure>0.40</Figure> and 32+ with <Figure>1.00</Figure>. This nudges picks toward
-              the underused upper range without forbidding low numbers.
+              the underused upper range without forbidding low numbers. Any ticket with 4 or more
+              numbers from 1–31 is also rejected; on Ultra Lotto 6/58 those are exactly the tickets
+              scored Weak.
             </p>
           </Section>
 

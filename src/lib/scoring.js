@@ -29,6 +29,20 @@ const SCORE_BANDS = [
 const countBirthdayNumbers = (picks) =>
   picks.filter((n) => n <= BIRTHDAY_RANGE_MAX).length;
 
+// With Avoid birthday range on, generated tickets carry at most 3 numbers from
+// 1–31. On 6/58, 4 or more is exactly the Weak band.
+const MAX_BIRTHDAY_NUMBERS = 3;
+
+export const exceedsBirthdayLimit = (picks) =>
+  countBirthdayNumbers(picks) > MAX_BIRTHDAY_NUMBERS;
+
+// A game can meet the limit only if it has enough numbers above 31 to fill the
+// rest of a ticket (Custom 6/30 has none).
+export const canMeetBirthdayLimit = (pick, max) => {
+  const numbersAboveRange = Math.max(0, max - BIRTHDAY_RANGE_MAX);
+  return pick - numbersAboveRange <= MAX_BIRTHDAY_NUMBERS;
+};
+
 const logPopularity = (birthdayCount, pick) =>
   LOG_POPULARITY_PER_BIRTHDAY_NUMBER * birthdayCount +
   (birthdayCount === pick ? LOG_POPULARITY_ALL_BIRTHDAY : 0);

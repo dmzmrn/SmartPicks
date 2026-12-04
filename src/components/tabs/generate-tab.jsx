@@ -30,6 +30,7 @@ const compactPesoFormat = new Intl.NumberFormat("en-PH", {
 const formatShare = (share) => `${(share * 100).toFixed(1)}%`;
 
 const RELAXED_LABELS = {
+  birthday: "birthday-range limit",
   digit: "ending-digit diversity",
   spread: "spread",
   consecutive: "no-consecutive",
@@ -258,7 +259,7 @@ export default function GenerateTab({
           <SwitchRow
             id="avoidBirthdays"
             label="Avoid birthday range"
-            hint="Weights picks toward 32+, which fewer people play."
+            hint="Favors 32+ and rejects tickets with 4+ numbers from 1–31."
             checked={avoidBirthdays}
             onCheckedChange={setAvoidBirthdays}
           />

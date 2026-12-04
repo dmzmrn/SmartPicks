@@ -663,6 +663,71 @@ project doesn't have.
 
 ---
 
+## 2026-12-04 — No Weak tickets
+
+The owner approved the rule (BRIEF §5, CLAUDE.md §5), the drop order and the
+wording before any code. Built test-first.
+
+### 1. Birthday-range limit (`src/lib/generator.js`, `src/lib/scoring.js`)
+
+**Before:** birthday weights only nudged picks toward 32+; with Avoid birthday
+range on, 4.1% of 6/58 tickets still had 4+ numbers from 1–31 (Weak), and
+more on the smaller games.
+**After:** with the toggle on, a ticket with 4+ numbers from 1–31 is rejected
+(`exceedsBirthdayLimit`). The limit drops first in the cascade, so on a game
+that can't meet it only this rule goes. Where a game has too few numbers above
+31 (`canMeetBirthdayLimit`, e.g. Custom 6/30) it starts out dropped; without
+that, each such ticket first burned the 1,000-attempt budget (≈60 ms).
+
+Share of tickets the rule turns away (10,000 generated per game with the
+toggle on, measured before the change):
+
+| Game | 4+ numbers from 1–31 |
+|---|---|
+| 6/58 | 4.1% |
+| 6/55 | 7.0% |
+| 6/49 | 13.6% |
+| 6/45 | 22.8% |
+| 6/42 | 34.7% |
+| Custom 6/30 | 100% (limit dropped) |
+
+**Verified by** `generator.test.js`: 10k 6/58 rows all within the limit and
+every other §5 check, against an exact 4.43% from the tiered sampler alone
+(successive-sampling computation; a 10k sampler run sits inside 5σ of it);
+10k rows with the toggle off still give ≈36% such tickets and never report the
+limit; 10k Custom 6/30 rows drop only the limit and pass every other filter.
+`scoring.test.js`: known answers at 3 vs 4 numbers and at the 31/32 boundary;
+on 6/58 the limit matches the Weak band for 0–6 numbers from 1–31;
+`canMeetBirthdayLimit` for 6/58, 6/34, 6/33, 6/30 and 3/20. `npm test` →
+**96/96** (82 → 96); build clean.
+
+### 2. Generate tab and How it works (UI)
+
+- Toggle hint: "Favors 32+ and rejects tickets with 4+ numbers from 1–31."
+- Banner name when dropped: "birthday-range limit".
+- How it works → Avoid birthday range: "Any ticket with 4 or more numbers from
+  1–31 is also rejected; on Ultra Lotto 6/58 those are exactly the tickets
+  scored Weak."
+
+**Checked in Chrome** (dev server): 50 tickets on 6/58 and 50 on 6/42, each
+with at most 3 numbers from 1–31 and nothing relaxed; Custom 6/30 relaxed only
+the limit and the banner read "Filters relaxed: birthday-range limit."; the new
+hint and How it works sentence showed; no console errors. The site's storage
+was restored afterwards.
+
+### As built
+
+- Matches the approved plan and wording, plus the up-front drop for games that
+  can't meet the limit (found when the 6/30 test timed out).
+- The test suite now takes ≈16 s (was ≈8 s), from the new 10k runs.
+- Not checked at phone width or in dark mode: text-only changes in existing
+  styles. The layout screenshot timed out in Chrome and was skipped.
+- Later: the relaxed banner's generic advice ("try reducing your exclusion list
+  or loosening the toggles") doesn't say why on a game like 6/30, which has no
+  numbers above 31.
+
+---
+
 ## Template for future entries
 
 ```markdown
