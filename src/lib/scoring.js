@@ -116,3 +116,20 @@ export const scoreRow = (picks, relaxed, pick, max) => {
     ],
   };
 };
+
+// What the score is worth: the expected share of the jackpot a ticket keeps if
+// it wins. The other holders of a winning ticket number K ~ Poisson(m) and the
+// jackpot is split evenly, so E[1 / (1 + K)] = (1 − e^(−m)) / m.
+export const expectedShareGivenCoWinners = (meanCoWinners) =>
+  meanCoWinners === 0 ? 1 : -Math.expm1(-meanCoWinners) / meanCoWinners;
+
+// On an average draw an average combination is held by `jackpotWinnersPerDraw`
+// other players, and this one by that × its crowd index. null without winner
+// data, and for evenly spaced tickets, which are off the crowd model's scale
+// (433 co-winners on record).
+export const expectedJackpotShare = (picks, pick, max, jackpotWinnersPerDraw) => {
+  if (!jackpotWinnersPerDraw) return null;
+  const sorted = [...picks].sort((a, b) => a - b);
+  if (hasArithmeticPattern(sorted)) return null;
+  return expectedShareGivenCoWinners(jackpotWinnersPerDraw * crowdIndex(sorted, pick, max));
+};

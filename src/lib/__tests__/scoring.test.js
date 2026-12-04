@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { scoreRow, crowdIndex } from "../scoring.js";
-import { generatePick, weightedSample } from "../generator.js";
+import {
+  scoreRow,
+  crowdIndex,
+  expectedShareGivenCoWinners,
+  expectedJackpotShare,
+} from "../scoring.js";
+import { generatePick, weightedSample, randUnit } from "../generator.js";
+import { PRESETS } from "../presets.js";
 
 const ITERATIONS = 10000;
 const BIRTHDAY_MAX = 31;
@@ -29,6 +35,17 @@ const REPRESENTATIVES_5_40 = [
   [2, 11, 25, 34, 39],
   [1, 9, 16, 30, 37],
   [4, 12, 19, 23, 31],
+];
+
+// Non-patterned representatives of 6/58, indexed by birthday count.
+const REPRESENTATIVES_6_58 = [
+  [32, 38, 41, 47, 52, 57],
+  [12, 33, 38, 44, 51, 57],
+  [3, 20, 33, 38, 49, 58],
+  [2, 11, 25, 34, 43, 56],
+  [1, 9, 16, 30, 37, 50],
+  [4, 12, 19, 23, 31, 46],
+  [1, 3, 7, 12, 21, 31],
 ];
 
 describe("scoreRow — exact percentile semantics (enumeration of all 658,008 5/40 combos)", () => {
@@ -86,30 +103,20 @@ describe("scoreRow — calibration over 10k simulated draws (6/58)", () => {
 });
 
 describe("scoreRow — crowd model shape", () => {
-  const byBirthdayCount = [
-    [32, 38, 41, 47, 52, 57],
-    [12, 33, 38, 44, 51, 57],
-    [3, 20, 33, 38, 49, 58],
-    [2, 11, 25, 34, 43, 56],
-    [1, 9, 16, 30, 37, 50],
-    [4, 12, 19, 23, 31, 46],
-    [1, 3, 7, 12, 21, 31],
-  ];
-
   it("each extra birthday-range number strictly lowers the score", () => {
-    const scores = byBirthdayCount.map((c) => scoreRow(c, [], 6, 58).score);
+    const scores = REPRESENTATIVES_6_58.map((c) => scoreRow(c, [], 6, 58).score);
     for (let k = 1; k < scores.length; k++) expect(scores[k]).toBeLessThan(scores[k - 1]);
   });
 
   it("applies the fitted rate ratios: ×e^0.49 per number, ×e^1.40 extra when all are 1–31", () => {
-    const index = byBirthdayCount.map((c) => crowdIndex(c, 6, 58));
+    const index = REPRESENTATIVES_6_58.map((c) => crowdIndex(c, 6, 58));
     expect(index[4] / index[3]).toBeCloseTo(Math.exp(0.49), 9);
     expect(index[6] / index[5]).toBeCloseTo(Math.exp(0.49 + 1.4), 9);
   });
 
   it("labels follow the score bands", () => {
-    expect(scoreRow(byBirthdayCount[1], [], 6, 58).label).toBe("Excellent");
-    expect(scoreRow(byBirthdayCount[6], [], 6, 58).label).toBe("Weak");
+    expect(scoreRow(REPRESENTATIVES_6_58[1], [], 6, 58).label).toBe("Excellent");
+    expect(scoreRow(REPRESENTATIVES_6_58[6], [], 6, 58).label).toBe("Weak");
   });
 
   it("scores the 433-winner PCSO combination 0 — evenly spaced tickets rank last", () => {
@@ -130,5 +137,88 @@ describe("scoreRow — crowd model shape", () => {
   it("rates every non-patterned combination as average when the whole game is 1–31", () => {
     expect(scoreRow([1, 5, 11, 14, 20], [], 5, 20).score).toBe(50);
     expect(scoreRow([2, 3, 9, 17, 19], [], 5, 20).score).toBe(50);
+  });
+});
+
+const POISSON_SERIES_TERMS = 200;
+
+// K ~ Poisson(mean) from crypto-backed uniforms (Knuth's product method).
+const samplePoisson = (mean) => {
+  const threshold = Math.exp(-mean);
+  let count = -1;
+  let product = 1;
+  do {
+    count++;
+    product *= randUnit();
+  } while (product > threshold);
+  return count;
+};
+
+// E[1 / (1 + K)] summed term by term over the Poisson probabilities: an
+// independent route to the closed form.
+const shareByPoissonSeries = (mean) => {
+  let probability = Math.exp(-mean);
+  let share = probability;
+  for (let k = 1; k < POISSON_SERIES_TERMS; k++) {
+    probability *= mean / k;
+    share += probability / (k + 1);
+  }
+  return share;
+};
+
+describe("expected jackpot share — what a ticket keeps if it wins", () => {
+  const winnersPerDraw6_58 = PRESETS["6/58"].jackpotWinnersPerDraw;
+
+  it("matches the Poisson series exactly, and keeps everything when no one else plays it", () => {
+    for (const mean of [1e-9, 0.01, winnersPerDraw6_58, 0.5, 2, 10]) {
+      expect(expectedShareGivenCoWinners(mean)).toBeCloseTo(shareByPoissonSeries(mean), 12);
+    }
+    expect(expectedShareGivenCoWinners(0)).toBe(1);
+  });
+
+  it("matches 10k simulated jackpot splits (5σ band)", () => {
+    for (const mean of [0.45, 2]) {
+      const shares = Array.from({ length: ITERATIONS }, () => 1 / (1 + samplePoisson(mean)));
+      const average = shares.reduce((a, b) => a + b, 0) / ITERATIONS;
+      const sd = Math.sqrt(
+        shares.reduce((a, s) => a + (s - average) ** 2, 0) / (ITERATIONS - 1)
+      );
+      expect(Math.abs(average - expectedShareGivenCoWinners(mean))).toBeLessThan(
+        (5 * sd) / Math.sqrt(ITERATIONS)
+      );
+    }
+  });
+
+  it("6/58 on an average draw: 0 birthday numbers keep 99.70%, 2 keep 99.21%, all six 80.31%", () => {
+    const shareFor = (ticket) => expectedJackpotShare(ticket, 6, 58, winnersPerDraw6_58);
+    expect(shareFor(REPRESENTATIVES_6_58[0])).toBeCloseTo(0.997, 4);
+    expect(shareFor(REPRESENTATIVES_6_58[2])).toBeCloseTo(0.9921, 4);
+    expect(shareFor(REPRESENTATIVES_6_58[6])).toBeCloseTo(0.8031, 4);
+  });
+
+  it("each extra birthday-range number keeps strictly less, always within (0, 1]", () => {
+    const shares = REPRESENTATIVES_6_58.map((t) =>
+      expectedJackpotShare(t, 6, 58, winnersPerDraw6_58)
+    );
+    for (let k = 1; k < shares.length; k++) expect(shares[k]).toBeLessThan(shares[k - 1]);
+    for (const share of shares) {
+      expect(share).toBeGreaterThan(0);
+      expect(share).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("is unknown without winner data, and for evenly spaced tickets (off the model's scale)", () => {
+    expect(expectedJackpotShare(REPRESENTATIVES_6_58[2], 6, 58, undefined)).toBeNull();
+    expect(
+      expectedJackpotShare([9, 18, 27, 36, 45, 54], 6, 55, PRESETS["6/55"].jackpotWinnersPerDraw)
+    ).toBeNull();
+  });
+
+  it("only the games with real winner data carry a winners-per-draw rate", () => {
+    expect(PRESETS["6/58"].jackpotWinnersPerDraw).toBeCloseTo(62 / 1556, 12);
+    expect(PRESETS["6/55"].jackpotWinnersPerDraw).toBeCloseTo(75 / 1572, 12);
+    for (const key of ["6/49", "6/45", "6/42", "custom"]) {
+      expect(PRESETS[key].jackpotWinnersPerDraw).toBeUndefined();
+    }
   });
 });
