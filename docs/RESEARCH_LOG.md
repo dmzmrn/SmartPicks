@@ -636,6 +636,33 @@ console errors after a reload. The site's storage was restored afterwards.
 
 ---
 
+## 2026-12-04 — Keep stored data on a dev reload
+
+Fixes both findings above; the owner chose to fix them.
+
+### 1. Save only after the game's data is loaded (`src/App.jsx`)
+
+**Before:** the save effects for excluded combos, history and settings ran on
+mount with the empty starting state. In dev, `React.StrictMode` runs mount
+effects twice, so the second load read what the first pass had just written:
+a reload on the dev server wiped the open game's lists. A game switch also
+briefly wrote one game's data under the other's key before correcting it.
+**After:** `loadedGameKey` records which game's data is in state, and the save
+effects skip until it matches the selected game (BRIEF §8).
+
+**Verified by** Chrome on the dev server (StrictMode on): a stored 6/58 combo,
+settings (recent, 77) and a history entry survived a reload, where before the
+fix the combo read `[]`; switching to 6/42 kept its own stored combo and left
+6/58's untouched; Generate + Exclude still saved (2 combos, 6 history entries)
+and both survived a second reload; no console errors after a reload. The
+site's storage was restored afterwards. `npm test` → 82/82; build clean. No
+automated test: rendering `App` needs jsdom and Testing Library, which the
+project doesn't have.
+
+### 2. BRIEF §8 lists `lotto-generation-history:{key}` (49dc103)
+
+---
+
 ## Template for future entries
 
 ```markdown

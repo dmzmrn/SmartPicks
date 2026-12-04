@@ -417,7 +417,7 @@ lotto-generation-history:{key}   → JSON array of { ts: number, picks: number[]
 lotto-loaded-draws:{key}         → JSON { fileName: string, draws: number[][], winners: (number|null)[] }
 ```
 
-**Load on mount + on preset change.** Validate parsed JSON shape; fall back to defaults on error. Log `console.error` on write failure (storage full / private mode).
+**Load on mount + on preset change.** Validate parsed JSON shape; fall back to defaults on error. Log `console.error` on write failure (storage full / private mode). Save only once the selected game's data has been loaded, so a mount (run twice in dev by StrictMode) or a game switch never writes the empty starting state or another game's data.
 
 **Loaded draws** (an uploaded file or demo data) are saved by the handler that loads, replaces or clears them — never by an effect, so a mount or a game switch can't write over a saved record. `winners` is empty (no winner column, as in demo data) or one entry per draw. The record loads all or nothing: any invalid draw, winner count or field loads as no draws.
 

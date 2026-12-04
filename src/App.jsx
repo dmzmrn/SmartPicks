@@ -11,7 +11,7 @@ import ExcludedTab from "@/components/tabs/excluded-tab";
 import InfoTab from "@/components/tabs/info-tab";
 import SettingsDialog from "@/components/settings-dialog";
 
-import { resolveConfig } from "@/lib/presets";
+import { gameKey, resolveConfig } from "@/lib/presets";
 import { generateMany } from "@/lib/generator";
 import {
   loadExcluded,
@@ -64,6 +64,12 @@ export default function App() {
   const [drawWinners, setDrawWinners] = useState([]);
   const [drawsFileName, setDrawsFileName] = useState("");
 
+  // The game whose stored data is in state. Saves wait until it matches the
+  // selected game, so a mount (run twice in dev by StrictMode) or a game
+  // switch never writes the empty starting state or another game's data.
+  const [loadedGameKey, setLoadedGameKey] = useState(null);
+  const isGameLoaded = loadedGameKey === gameKey(config.pick, config.max);
+
   useEffect(() => {
     setExcluded(loadExcluded(config.pick, config.max));
     const s = loadSettings(config.pick, config.max);
@@ -77,19 +83,23 @@ export default function App() {
     setDraws(savedDraws.draws);
     setDrawWinners(savedDraws.winners);
     setDrawsFileName(savedDraws.fileName);
+    setLoadedGameKey(gameKey(config.pick, config.max));
   }, [config.pick, config.max]);
 
   useEffect(() => {
+    if (!isGameLoaded) return;
     saveExcluded(config.pick, config.max, excluded);
-  }, [excluded, config.pick, config.max]);
+  }, [isGameLoaded, excluded, config.pick, config.max]);
 
   useEffect(() => {
+    if (!isGameLoaded) return;
     saveHistory(config.pick, config.max, history);
-  }, [history, config.pick, config.max]);
+  }, [isGameLoaded, history, config.pick, config.max]);
 
   useEffect(() => {
+    if (!isGameLoaded) return;
     saveSettings(config.pick, config.max, { mode, recentN });
-  }, [mode, recentN, config.pick, config.max]);
+  }, [isGameLoaded, mode, recentN, config.pick, config.max]);
 
   const effectiveExcludedList = useMemo(() => {
     if (mode === "off") return [];
