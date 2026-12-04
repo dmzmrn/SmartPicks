@@ -413,6 +413,7 @@ Per game key (`{pick}-{max}`):
 ```
 lotto-excluded-combos:{key}      → JSON array of combos (number[][])
 lotto-exclusion-settings:{key}   → JSON { mode: "off"|"all-time"|"recent", recentN: number }
+lotto-generation-history:{key}   → JSON array of { ts: number, picks: number[], relaxed: string[] } (newest 1,000 kept)
 lotto-loaded-draws:{key}         → JSON { fileName: string, draws: number[][], winners: (number|null)[] }
 ```
 
