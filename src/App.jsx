@@ -10,6 +10,7 @@ import GenerateTab from "@/components/tabs/generate-tab";
 import ExcludedTab from "@/components/tabs/excluded-tab";
 import InfoTab from "@/components/tabs/info-tab";
 import SettingsDialog from "@/components/settings-dialog";
+import CheckModule from "@/modules/check/CheckModule";
 
 import { gameKey, resolveConfig } from "@/lib/presets";
 import { generateMany } from "@/lib/generator";
@@ -52,6 +53,9 @@ export default function App() {
   const [relaxed, setRelaxed] = useState([]);
   const [loading, setLoading] = useState(false);
   const [jackpotText, setJackpotText] = useState("");
+  // The Check tab's typed tickets. Held here because an inactive tab unmounts;
+  // kept across game switches (Check re-reads them for the new game).
+  const [checkText, setCheckText] = useState("");
 
   const [excluded, setExcluded] = useState([]);
   const [mode, setMode] = useState("off");
@@ -210,6 +214,7 @@ export default function App() {
           <Tabs value={activeTab} onValueChange={setActiveTab}>
             <TabsList className="h-auto w-full justify-start overflow-x-auto sm:w-auto">
               <TabsTrigger value="generate">Generate</TabsTrigger>
+              <TabsTrigger value="check">Check</TabsTrigger>
               <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
               <TabsTrigger value="excluded" className="gap-1.5">
                 Excluded
@@ -242,6 +247,18 @@ export default function App() {
                 jackpotWinnersPerDraw={config.jackpotWinnersPerDraw}
                 jackpotText={jackpotText}
                 setJackpotText={setJackpotText}
+              />
+            </TabsContent>
+
+            <TabsContent value="check" className="mt-6">
+              <CheckModule
+                pick={config.pick}
+                max={config.max}
+                jackpotWinnersPerDraw={config.jackpotWinnersPerDraw}
+                jackpotText={jackpotText}
+                setJackpotText={setJackpotText}
+                checkText={checkText}
+                setCheckText={setCheckText}
               />
             </TabsContent>
 
