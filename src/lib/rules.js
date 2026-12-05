@@ -1,4 +1,11 @@
 import { sumStats } from "./stats.js";
+import { hasArithmeticPattern, longestArithmeticProgression } from "./patterns.js";
+import {
+  MAX_BIRTHDAY_NUMBERS,
+  canMeetBirthdayLimit,
+  countBirthdayNumbers,
+  exceedsBirthdayLimit,
+} from "./scoring.js";
 
 // The generator's ticket rules (spec §5 — CLAUDE.md §5). The filter cascade in
 // generator.js and the Check tab both judge tickets with these, so a ticket
@@ -68,3 +75,64 @@ export const mostCommonLastDigit = (picks) => {
 
 export const hasDigitRepeat = (picks) =>
   mostCommonLastDigit(picks).count > MOST_ALLOWED_SHARING_A_LAST_DIGIT;
+
+// Each check below takes { sorted, pick, max } and returns the broken rule with the
+// figures its message needs, or null when the ticket meets the rule.
+const brokenBirthdayLimit = ({ sorted, pick, max }) =>
+  canMeetBirthdayLimit(pick, max) && exceedsBirthdayLimit(sorted)
+    ? { rule: "birthday", count: countBirthdayNumbers(sorted), limit: MAX_BIRTHDAY_NUMBERS }
+    : null;
+
+const brokenRun = ({ sorted }) =>
+  hasConsecutiveRun(sorted) ? { rule: "consecutive", ...longestConsecutiveRun(sorted) } : null;
+
+const brokenPattern = ({ sorted }) =>
+  hasArithmeticPattern(sorted)
+    ? { rule: "pattern", length: longestArithmeticProgression(sorted) }
+    : null;
+
+// Sums are whole numbers, so the window reads as the lowest and highest sums
+// that pass.
+const brokenSumWindow = ({ sorted, pick, max }) => {
+  const sum = sumOf(sorted);
+  const window = sumWindow(pick, max);
+  return isOutsideSumWindow(sum, window)
+    ? { rule: "sum", sum, lowest: Math.ceil(window.low), highest: Math.floor(window.high) }
+    : null;
+};
+
+const brokenParity = ({ sorted }) =>
+  isAllOneParity(sorted)
+    ? { rule: "parity", parity: countEven(sorted) === 0 ? "odd" : "even" }
+    : null;
+
+const brokenAllLow = ({ sorted, max }) =>
+  isAllLow(sorted, max) ? { rule: "allLow", lowTop: Math.floor(max / 2) } : null;
+
+const brokenSpread = ({ sorted, max }) =>
+  hasNarrowSpread(sorted, max)
+    ? { rule: "spread", spread: spreadOf(sorted), minimum: minimumSpread(max) }
+    : null;
+
+const brokenDigitRepeat = ({ sorted }) =>
+  hasDigitRepeat(sorted) ? { rule: "digit", ...mostCommonLastDigit(sorted) } : null;
+
+// In the order How it works explains them.
+const RULE_CHECKS = [
+  brokenBirthdayLimit,
+  brokenRun,
+  brokenPattern,
+  brokenSumWindow,
+  brokenParity,
+  brokenAllLow,
+  brokenSpread,
+  brokenDigitRepeat,
+];
+
+// The rules a ticket breaks, judged as Generate judges with both switches on:
+// all-high tickets pass, and the birthday-range limit is skipped on a game
+// that can't meet it, as Generate drops it there.
+export const findBrokenRules = (picks, pick, max) => {
+  const sorted = [...picks].sort((a, b) => a - b);
+  return RULE_CHECKS.map((check) => check({ sorted, pick, max })).filter(Boolean);
+};

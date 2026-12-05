@@ -28,11 +28,17 @@ export const checkDigitDiversity = (sorted) => {
   return counts.every((c) => c < 4);
 };
 
-export const checkParityAndRange = (sorted, pick, max, avoidBirthdays) => {
+export const checkMixedParity = (sorted) => {
   const even = sorted.filter((n) => n % 2 === 0).length;
+  return even !== 0 && even !== sorted.length;
+};
+
+export const checkNotAllLow = (sorted, max) => sorted.some((n) => n > max / 2);
+
+export const checkParityAndRange = (sorted, max, avoidBirthdays) => {
   const low = sorted.filter((n) => n <= max / 2).length;
-  if (even === 0 || even === pick) return false;
-  if (low === pick) return false;
+  if (!checkMixedParity(sorted)) return false;
+  if (!checkNotAllLow(sorted, max)) return false;
   if (!avoidBirthdays && low === 0) return false;
   return true;
 };

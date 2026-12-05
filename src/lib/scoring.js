@@ -26,12 +26,12 @@ const SCORE_BANDS = [
   { min: 0, label: "Weak" },
 ];
 
-const countBirthdayNumbers = (picks) =>
+export const countBirthdayNumbers = (picks) =>
   picks.filter((n) => n <= BIRTHDAY_RANGE_MAX).length;
 
 // With Avoid birthday range on, generated tickets carry at most 3 numbers from
 // 1–31. On 6/58, 4 or more is exactly the Weak band.
-const MAX_BIRTHDAY_NUMBERS = 3;
+export const MAX_BIRTHDAY_NUMBERS = 3;
 
 export const exceedsBirthdayLimit = (picks) =>
   countBirthdayNumbers(picks) > MAX_BIRTHDAY_NUMBERS;

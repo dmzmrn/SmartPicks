@@ -171,6 +171,20 @@ const computeStats = (picks, max) => {
 ### Expected jackpot share (what the crowd score is worth)
 `expectedJackpotShare(picks, pick, max, jackpotWinnersPerDraw)` in `src/lib/scoring.js`. If the ticket wins, the other players holding it number `K ~ Poisson(m)` with `m = jackpotWinnersPerDraw × crowdIndex`, and the jackpot is split evenly, so the expected share kept is `(1 − e^(−m)) / m`. Returns `null` for games without winner data and for evenly spaced tickets (off the crowd model's scale). Figures describe an **average draw**: bigger jackpots draw more players, so real splits are likelier then.
 
+### Rules a ticket breaks (Check tab)
+`findBrokenRules(picks, pick, max)` in `src/lib/rules.js` lists the rules from the table above that a ticket breaks, judged as Generate judges with both switches on, using the generator's own checks. All-high tickets pass; the birthday-range limit is skipped where `canMeetBirthdayLimit` is false; the excluded set is not checked. Returned in this order, each with the figures its message needs:
+
+| `rule` | Figures |
+|---|---|
+| `birthday` | `count`, `limit` (3) |
+| `consecutive` | `start`, `length` of the longest run |
+| `pattern` | `length` of the longest evenly spaced subset |
+| `sum` | `sum`, `lowest`, `highest` — the whole sums that pass (119–284 on 6/58) |
+| `parity` | `parity`: `"even"` or `"odd"` |
+| `allLow` | `lowTop` = ⌊max / 2⌋ |
+| `spread` | `spread`, `minimum` |
+| `digit` | `digit`, `count` |
+
 ---
 
 ## 6. UI structure (generator app)

@@ -174,7 +174,7 @@ describe("generatePick — 10k-row filter compliance (6/58, all filters on)", ()
       expect(checkSumWindow(picks, PICK, MAX)).toBe(true);
       expect(checkSpread(picks, MAX)).toBe(true);
       expect(checkDigitDiversity(picks)).toBe(true);
-      expect(checkParityAndRange(picks, PICK, MAX, true)).toBe(true);
+      expect(checkParityAndRange(picks, MAX, true)).toBe(true);
       expect(checkNoArithmeticPattern(picks)).toBe(true);
       expect(checkBirthdayLimit(picks)).toBe(true);
     }
@@ -280,7 +280,7 @@ describe("generatePick — a game that can't meet the birthday-range limit (Cust
       expect(checkSumWindow(r.picks, 6, 30)).toBe(true);
       expect(checkSpread(r.picks, 30)).toBe(true);
       expect(checkDigitDiversity(r.picks)).toBe(true);
-      expect(checkParityAndRange(r.picks, 6, 30, true)).toBe(true);
+      expect(checkParityAndRange(r.picks, 30, true)).toBe(true);
       expect(checkNoArithmeticPattern(r.picks)).toBe(true);
     }
   });
@@ -307,7 +307,7 @@ describe("generatePick — arithmetic-pattern filter is exercised, not vacuous",
         checkSumWindow(c, PICK, MAX) &&
         checkSpread(c, MAX) &&
         checkDigitDiversity(c) &&
-        checkParityAndRange(c, PICK, MAX, false)
+        checkParityAndRange(c, MAX, false)
     );
     const patterned = survivors.filter((c) => !checkNoArithmeticPattern(c)).length;
     const expectedWithoutFilter = (ITERATIONS * patterned) / survivors.length;
