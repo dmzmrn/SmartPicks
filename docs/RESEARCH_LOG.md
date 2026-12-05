@@ -728,6 +728,103 @@ was restored afterwards.
 
 ---
 
+## 2026-12-05 — Check your own numbers
+
+The owner approved the plan, the Check tab layout and the rule lines (ASCII
+mockups) before any code. Built test-first.
+
+### 1. The generator's rules in one place (`src/lib/rules.js`, cc6c4fc)
+
+**Before:** the sum-window, parity, low/high, spread, ending-digit and run
+checks sat inline in `generator.js`.
+**After:** they live in `rules.js`, unchanged, and the generator calls them.
+The Check tab uses the same checks, so a ticket can't pass one and fail the
+other. The test oracles moved to `src/lib/__tests__/ruleOracles.js`, shared by
+both harnesses.
+
+**Verified by** the existing 10k-row generator harness, unchanged: 96/96
+before and after the move.
+
+### 2. Rules a ticket breaks (`findBrokenRules`, c36cb7f)
+
+Lists the rules a ticket breaks, each with the figures its message needs,
+judged as Generate judges with both switches on (BRIEF §5): all-high tickets
+pass, the birthday-range limit is skipped where a game can't meet it, and the
+excluded set isn't checked.
+
+Share of random 6/58 tickets that break each rule (10,000 uniform tickets,
+crypto RNG, one run while planning):
+
+| Rule | Share |
+|---|---|
+| 4+ numbers from 1–31 | 41.2% |
+| Sum outside 119–284 | 7.2% |
+| 3+ in a row | 3.9% |
+| Span below 23 | 2.8% |
+| All even or all odd | 2.5% |
+| All 29 or lower | 1.2% |
+| 4+ ending in one digit | 0.4% |
+| 5+ evenly spaced | 0.03% |
+
+**Verified by** `rules.test.js` (19 tests): known answers at every boundary on
+6/58 (sums 118/119 and 284/285, span 22/23, 3 vs 4 numbers from 1–31, 3 vs 4
+ending in one digit, 2 vs 3 in a row with the longest run named, 4 vs 5 evenly
+spaced, all even, all odd, all low; all high passes); Custom 6/30 never flags
+the limit; the order numbers are typed in doesn't matter. 10k generated 6/58
+tickets break no rule. 10k random 6/58 tickets and 10k random 5/20 tickets
+agree with the independent oracles on every rule (5/20 exercises the evenly
+spaced rule, which is rare on 6/58, and can't meet the limit, so it never shows
+there). The all-even, all-odd, all-low and 4+-from-1–31 shares sit within 5σ of
+their exact values (1.17%, 1.17%, 1.17%, 40.4%). `npm test` → **115/115**
+(96 → 115); build clean.
+
+### 3. Check tab (UI, 1abcac5)
+
+- A new tab after Generate (BRIEF §6.5): type or paste tickets, one per line,
+  re-checked as you type; the hint counts lines it can't read.
+- Each ticket gets Generate's row (now `src/components/ticket-row.jsx`, shared)
+  without the copy and exclude buttons, plus one line per broken rule, or
+  "✓ Passes every rule".
+- The jackpot box (`src/components/jackpot-field.jsx`) is shared too: one
+  value for both tabs.
+
+**Checked in Chrome** (dev server, 1920 px wide, light theme; phone width in a
+360 px frame): on 6/58 the three mockup tickets showed exactly the mockup's
+figures and lines (1 Weak, Keeps 80.3%, ≈ ₱39.8M; 83 Excellent, 99.2%,
+≈ ₱49.1M; 57 Fair, 98.7%, ≈ ₱48.9M), and a 3-number line read "1 line
+skipped: each ticket needs 6 different numbers from 1–58."; every other rule
+line showed on a ticket made for it, and the evenly spaced ticket scored 0
+with Keeps hidden. A jackpot typed on Check showed on Generate, and "50M"
+typed on Generate swapped the hint on Check and hid the ₱ figures. On 6/42
+the same 11 lines re-read as 2 tickets and 9 skipped lines, with no jackpot
+box or Keeps; 6/55 showed both, with its own sum window (113–269); switching
+game cleared the jackpot. Generate still showed 5 rows with copy, exclude,
+Keeps and ₱, and no rule lines. No console errors after a reload. The site's
+storage was restored afterwards.
+
+### As built
+
+- Matches the approved plan and mockups.
+- BRIEF §6 now lists every tab, Dashboard included (it was missing); Excluded,
+  Reports and How it works moved to §6.6–6.8.
+- Typed tickets aren't saved across reloads, as planned.
+- Not checked in dark mode: the tab uses existing tokens only, and the ✕
+  marks use `--warning`, which both modes set.
+- Below about 358 px of layout width the sixth ball wraps to a second line, on
+  Generate as on Check (the shared row). Seen in the frame, whose desktop
+  scrollbar left 350 px; at 360 px all six fit.
+
+### Findings (not fixed here)
+
+- **The paste parser is quiet about two kinds of line,** which shows more on
+  Check than on Excluded: a line starting with a letter ("Ticket 1: 03 07 …")
+  is ignored without counting as skipped, and a number out of range on a line
+  with six valid ones is dropped ("… 52 99" on 6/58 checks the other six). The
+  balls show what was checked. Both come from `parseCombosFromText`, shared
+  with the Excluded tab.
+
+---
+
 ## Template for future entries
 
 ```markdown
