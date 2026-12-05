@@ -1,5 +1,15 @@
-import { sumStats } from "./stats.js";
 import { hasArithmeticPattern } from "./patterns.js";
+import {
+  hasConsecutiveRun,
+  hasDigitRepeat,
+  hasNarrowSpread,
+  isAllHigh,
+  isAllLow,
+  isAllOneParity,
+  isOutsideSumWindow,
+  sumOf,
+  sumWindow,
+} from "./rules.js";
 import { canMeetBirthdayLimit, exceedsBirthdayLimit } from "./scoring.js";
 
 export const randUnit = () => {
@@ -39,25 +49,6 @@ const buildWeights = (max, avoidBirthdays) => {
   return w;
 };
 
-const hasConsecutiveRun = (sorted, run = 3) => {
-  let count = 1;
-  for (let i = 1; i < sorted.length; i++) {
-    if (sorted[i] === sorted[i - 1] + 1) {
-      count++;
-      if (count >= run) return true;
-    } else {
-      count = 1;
-    }
-  }
-  return false;
-};
-
-const hasDigitRepeat = (picks, threshold = 4) => {
-  const counts = new Array(10).fill(0);
-  for (const n of picks) counts[n % 10]++;
-  return counts.some((c) => c >= threshold);
-};
-
 // The birthday-range limit drops first: a game whose numbers all sit in 1–31
 // can't meet it, and dropping it must not take the other filters with it.
 // The arithmetic-pattern filter drops last: evenly spaced tickets are the
@@ -75,27 +66,17 @@ const passesFilters = ({
   active,
 }) => {
   const sorted = [...picks].sort((a, b) => a - b);
-  const sum = sorted.reduce((a, b) => a + b, 0);
-  const half = max / 2;
-  const lowCount = sorted.reduce((c, n) => c + (n <= half ? 1 : 0), 0);
-  const evenCount = sorted.reduce((c, n) => c + (n % 2 === 0 ? 1 : 0), 0);
 
   if (excludedSet.has(sorted.join("-"))) return false;
-  if (evenCount === 0 || evenCount === pick) return false;
-  if (lowCount === pick) return false;
-  if (!avoidBirthdays && lowCount === 0) return false;
+  if (isAllOneParity(sorted)) return false;
+  if (isAllLow(sorted, max)) return false;
+  if (!avoidBirthdays && isAllHigh(sorted, max)) return false;
 
   if (active.birthday && exceedsBirthdayLimit(sorted)) return false;
-  if (active.sum) {
-    const { mean, stddev } = sumStats(pick, max);
-    if (sum < mean - 1.5 * stddev || sum > mean + 2.75 * stddev) return false;
-  }
-  if (active.spread) {
-    const spread = sorted[sorted.length - 1] - sorted[0];
-    if (spread < Math.floor(0.4 * max)) return false;
-  }
-  if (active.digit && hasDigitRepeat(sorted, 4)) return false;
-  if (active.consecutive && avoidSequential && hasConsecutiveRun(sorted, 3)) {
+  if (active.sum && isOutsideSumWindow(sumOf(sorted), sumWindow(pick, max))) return false;
+  if (active.spread && hasNarrowSpread(sorted, max)) return false;
+  if (active.digit && hasDigitRepeat(sorted)) return false;
+  if (active.consecutive && avoidSequential && hasConsecutiveRun(sorted)) {
     return false;
   }
   if (active.pattern && hasArithmeticPattern(sorted)) return false;

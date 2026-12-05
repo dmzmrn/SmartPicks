@@ -144,6 +144,8 @@ Return `{ picks: number[], relaxed: string[] } | null`.
 | 9 | **Arithmetic pattern** | always on, droppable (last) | Reject if ≥ `max(4, pick − 1)` numbers are evenly spaced (e.g. 09·18·27·36·45·54 — 433 PCSO jackpot winners, 1 Oct 2022). `src/lib/patterns.js` |
 | 10 | **Birthday-range limit** | toggle ON, droppable (first) | Reject if ≥ 4 numbers are in 1–31 (`exceedsBirthdayLimit`, `src/lib/scoring.js`). On 6/58 that is exactly the Weak band. Starts out dropped where `canMeetBirthdayLimit(pick, max)` is false. |
 
+Rules 2–7 are checked by the helpers in `src/lib/rules.js`, the generator's only copy of them.
+
 **Reporting `relaxed[]`:** filter out `"consecutive"` if `avoidSequential` was OFF (not a real relaxation). `"birthday"` is never added while `avoidBirthdays` is OFF.
 
 ### Per-result statistics (for the badge)
@@ -464,6 +466,7 @@ project-root/
     │       └── info-tab.jsx
     ├── lib/
     │   ├── generator.js            (rng, weighted sample, filter cascade)
+    │   ├── rules.js                (the generator's ticket rules: sum window, parity, low/high, spread, digits, runs)
     │   ├── stats.js                (sumStats, computeStats, factorial, combinations)
     │   ├── storage.js              (load/save helpers, key constants, clamp)
     │   ├── parsing.js              (parseDrawsFromText, parse helpers)

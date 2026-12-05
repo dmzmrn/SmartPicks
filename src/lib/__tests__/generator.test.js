@@ -1,6 +1,17 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { randUnit, weightedSample, generatePick, generateMany } from "../generator.js";
-import { sumStats } from "../stats.js";
+import {
+  BIRTHDAY_RANGE_TOP,
+  MAX_BIRTHDAY_NUMBERS,
+  checkBirthdayLimit,
+  checkDigitDiversity,
+  checkNoArithmeticPattern,
+  checkNoConsecutiveRun,
+  checkParityAndRange,
+  checkSpread,
+  checkSumWindow,
+  subsetsOfSize,
+} from "./ruleOracles.js";
 
 // Spec §5.2 verification loop: every statistical claim is tested over
 // ITERATIONS simulated runs. Tolerances are 5σ bands (binomial/normal), so a
@@ -88,58 +99,8 @@ describe("weightedSample (Efraimidis–Spirakis correctness)", () => {
   });
 });
 
-// Independent re-implementations of every spec §5 constraint. These must NOT
-// import from generator.js — they are the harness's second opinion.
+// The sampler's tier weights (spec §5), restated for the harness.
 const TIER_WEIGHTS = { tier1: 0.18, tier2: 0.4, tier3: 1.0 };
-
-const checkNoConsecutiveRun = (sorted) => {
-  let run = 1;
-  for (let i = 1; i < sorted.length; i++) {
-    run = sorted[i] === sorted[i - 1] + 1 ? run + 1 : 1;
-    if (run >= 3) return false;
-  }
-  return true;
-};
-
-const checkSumWindow = (sorted, pick, max) => {
-  const sum = sorted.reduce((a, b) => a + b, 0);
-  const { mean, stddev } = sumStats(pick, max);
-  return sum >= mean - 1.5 * stddev && sum <= mean + 2.75 * stddev;
-};
-
-const checkSpread = (sorted, max) =>
-  sorted[sorted.length - 1] - sorted[0] >= Math.floor(0.4 * max);
-
-const checkDigitDiversity = (sorted) => {
-  const counts = new Array(10).fill(0);
-  for (const n of sorted) counts[n % 10]++;
-  return counts.every((c) => c < 4);
-};
-
-const checkParityAndRange = (sorted, pick, max, avoidBirthdays) => {
-  const even = sorted.filter((n) => n % 2 === 0).length;
-  const low = sorted.filter((n) => n <= max / 2).length;
-  if (even === 0 || even === pick) return false;
-  if (low === pick) return false;
-  if (!avoidBirthdays && low === 0) return false;
-  return true;
-};
-
-const subsetsOfSize = (arr, size, start = 0) => {
-  if (size === 0) return [[]];
-  const out = [];
-  for (let i = start; i <= arr.length - size; i++) {
-    for (const rest of subsetsOfSize(arr, size - 1, i + 1)) out.push([arr[i], ...rest]);
-  }
-  return out;
-};
-
-// With birthday weights on, at most 3 numbers may come from 1–31.
-const BIRTHDAY_RANGE_TOP = 31;
-const MAX_BIRTHDAY_NUMBERS = 3;
-
-const checkBirthdayLimit = (sorted) =>
-  sorted.filter((n) => n <= BIRTHDAY_RANGE_TOP).length <= MAX_BIRTHDAY_NUMBERS;
 
 // Exact P(k numbers from 1–31) for one tiered weighted sample of `pick` from
 // 1..max. Efraimidis–Spirakis equals successive sampling, so each next number
@@ -171,15 +132,6 @@ const birthdayCountDistribution = (pick, max) => {
     byBirthdayCount[fromTier1 + fromTier2] += p;
   }
   return byBirthdayCount;
-};
-
-// No subset of max(4, pick − 1) numbers may be evenly spaced.
-const checkNoArithmeticPattern = (sorted) => {
-  if (sorted.length < 4) return true;
-  const patternLength = Math.max(4, sorted.length - 1);
-  return !subsetsOfSize(sorted, patternLength).some((s) =>
-    s.every((v, i) => i < 2 || v - s[i - 1] === s[1] - s[0])
-  );
 };
 
 describe("generatePick — 10k-row filter compliance (6/58, all filters on)", () => {
