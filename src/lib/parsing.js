@@ -126,3 +126,14 @@ export const parseDrawsFromText = (text, pick, max) => {
     hasWinnerData: winners.some((w) => w !== null),
   };
 };
+
+const PESO_AMOUNT_PATTERN = /^\d+(\.\d+)?$/;
+
+// The optional jackpot box: digits, grouped with commas or spaces or not, with
+// or without the peso sign. Returns a positive finite amount, or null.
+export const parsePesoAmount = (text) => {
+  const bareAmount = String(text ?? "").replace(/[₱,\s]/g, "");
+  if (!PESO_AMOUNT_PATTERN.test(bareAmount)) return null;
+  const amount = Number(bareAmount);
+  return Number.isFinite(amount) && amount > 0 ? amount : null;
+};

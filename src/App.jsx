@@ -10,8 +10,9 @@ import GenerateTab from "@/components/tabs/generate-tab";
 import ExcludedTab from "@/components/tabs/excluded-tab";
 import InfoTab from "@/components/tabs/info-tab";
 import SettingsDialog from "@/components/settings-dialog";
+import CheckModule from "@/modules/check/CheckModule";
 
-import { resolveConfig } from "@/lib/presets";
+import { gameKey, resolveConfig } from "@/lib/presets";
 import { generateMany } from "@/lib/generator";
 import {
   loadExcluded,
@@ -20,6 +21,8 @@ import {
   saveSettings,
   loadHistory,
   saveHistory,
+  loadDraws,
+  saveDraws,
   HISTORY_LIMIT,
 } from "@/lib/storage";
 
@@ -49,6 +52,10 @@ export default function App() {
   const [results, setResults] = useState([]);
   const [relaxed, setRelaxed] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [jackpotText, setJackpotText] = useState("");
+  // The Check tab's typed tickets. Held here because an inactive tab unmounts;
+  // kept across game switches (Check re-reads them for the new game).
+  const [checkText, setCheckText] = useState("");
 
   const [excluded, setExcluded] = useState([]);
   const [mode, setMode] = useState("off");
@@ -61,6 +68,12 @@ export default function App() {
   const [drawWinners, setDrawWinners] = useState([]);
   const [drawsFileName, setDrawsFileName] = useState("");
 
+  // The game whose stored data is in state. Saves wait until it matches the
+  // selected game, so a mount (run twice in dev by StrictMode) or a game
+  // switch never writes the empty starting state or another game's data.
+  const [loadedGameKey, setLoadedGameKey] = useState(null);
+  const isGameLoaded = loadedGameKey === gameKey(config.pick, config.max);
+
   useEffect(() => {
     setExcluded(loadExcluded(config.pick, config.max));
     const s = loadSettings(config.pick, config.max);
@@ -68,23 +81,29 @@ export default function App() {
     setRecentN(s.recentN);
     setResults([]);
     setRelaxed([]);
+    setJackpotText("");
     setHistory(loadHistory(config.pick, config.max));
-    setDraws([]);
-    setDrawWinners([]);
-    setDrawsFileName("");
+    const savedDraws = loadDraws(config.pick, config.max);
+    setDraws(savedDraws.draws);
+    setDrawWinners(savedDraws.winners);
+    setDrawsFileName(savedDraws.fileName);
+    setLoadedGameKey(gameKey(config.pick, config.max));
   }, [config.pick, config.max]);
 
   useEffect(() => {
+    if (!isGameLoaded) return;
     saveExcluded(config.pick, config.max, excluded);
-  }, [excluded, config.pick, config.max]);
+  }, [isGameLoaded, excluded, config.pick, config.max]);
 
   useEffect(() => {
+    if (!isGameLoaded) return;
     saveHistory(config.pick, config.max, history);
-  }, [history, config.pick, config.max]);
+  }, [isGameLoaded, history, config.pick, config.max]);
 
   useEffect(() => {
+    if (!isGameLoaded) return;
     saveSettings(config.pick, config.max, { mode, recentN });
-  }, [mode, recentN, config.pick, config.max]);
+  }, [isGameLoaded, mode, recentN, config.pick, config.max]);
 
   const effectiveExcludedList = useMemo(() => {
     if (mode === "off") return [];
@@ -138,11 +157,17 @@ export default function App() {
     [allExcludedSet]
   );
 
-  const handleDrawsChange = useCallback((newDraws, name, winners = []) => {
-    setDraws(newDraws);
-    setDrawsFileName(name);
-    setDrawWinners(winners);
-  }, []);
+  // Saved only when draws are loaded, replaced or cleared, never from an
+  // effect, so a mount or a game switch can't write over a saved record.
+  const handleDrawsChange = useCallback(
+    (newDraws, name, winners = []) => {
+      setDraws(newDraws);
+      setDrawsFileName(name);
+      setDrawWinners(winners);
+      saveDraws(config.pick, config.max, { fileName: name, draws: newDraws, winners });
+    },
+    [config.pick, config.max]
+  );
 
   const handleClearHistory = useCallback(() => setHistory([]), []);
 
@@ -189,6 +214,7 @@ export default function App() {
           <Tabs value={activeTab} onValueChange={setActiveTab}>
             <TabsList className="h-auto w-full justify-start overflow-x-auto sm:w-auto">
               <TabsTrigger value="generate">Generate</TabsTrigger>
+              <TabsTrigger value="check">Check</TabsTrigger>
               <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
               <TabsTrigger value="excluded" className="gap-1.5">
                 Excluded
@@ -218,6 +244,21 @@ export default function App() {
                 onGenerate={handleGenerate}
                 excludedSet={allExcludedSet}
                 onExcludeRow={handleExcludeRow}
+                jackpotWinnersPerDraw={config.jackpotWinnersPerDraw}
+                jackpotText={jackpotText}
+                setJackpotText={setJackpotText}
+              />
+            </TabsContent>
+
+            <TabsContent value="check" className="mt-6">
+              <CheckModule
+                pick={config.pick}
+                max={config.max}
+                jackpotWinnersPerDraw={config.jackpotWinnersPerDraw}
+                jackpotText={jackpotText}
+                setJackpotText={setJackpotText}
+                checkText={checkText}
+                setCheckText={setCheckText}
               />
             </TabsContent>
 

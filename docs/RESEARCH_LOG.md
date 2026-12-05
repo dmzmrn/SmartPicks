@@ -479,6 +479,352 @@ errors; Reports/Dashboard (and recharts) still load lazily.
 
 ---
 
+## 2026-12-04 — What the crowd score is worth: expected jackpot share
+
+Closes open question **10**. Built test-first; the screen design was approved
+by the project owner before any screen code.
+
+### 1. Expected share of the jackpot (`src/lib/scoring.js`, `src/lib/presets.js`)
+
+**Before:** the 0–100 score was a rank only; nothing said what 83 vs 96 is
+worth.
+**After:** `expectedJackpotShare()` returns the expected share of the jackpot a
+ticket keeps if it wins. The other holders of the winning ticket number
+K ~ Poisson(m), m = jackpot winners per draw × crowd index, and the jackpot is
+split evenly, so E[1/(1+K)] = (1 − e^(−m))/m. `null` for games without winner
+data and for evenly spaced tickets (off the crowd model's scale).
+
+**Data** — `jackpotWinnersPerDraw` on the presets, from the owner's current
+files, evenly spaced draws left out as in the fit:
+
+| Game | Winners / draws | Per draw |
+|---|---|---|
+| 6/58 | 62 / 1,556 | 0.0398 |
+| 6/55 | 75 / 1,572 | 0.0477 |
+
+6/49, 6/45, 6/42 and Custom have no winner data; the figure is hidden there.
+
+**6/58, average draw:**
+
+| Numbers in 1–31 | Score | Crowd index | Keeps if it wins |
+|---|---|---|---|
+| 0 | 100 | 0.15× | 99.70% |
+| 1 | 96 | 0.24× | 99.52% |
+| 2 | 83 | 0.40× | 99.21% |
+| 3 | 57 | 0.65× | 98.72% |
+| 4 | 27 | 1.06× | 97.92% |
+| 5 | 7 | 1.73× | 96.63% |
+| 6 | 1 | 11.44× | 80.31% |
+
+An average ticket keeps 98.03%. Reading: the score is a rank, not money. From
+83 to 100 adds half a percent; the losses sit at the bottom (all six in 1–31,
+and evenly spaced tickets: 433 winners got 0.23% each).
+
+**Verified by** `scoring.test.js`: closed form vs the Poisson series term by
+term to 12 decimals (m = 1e-9 … 10); 10k simulated splits per m ∈ {0.45, 2}
+with crypto RNG, inside 5σ; 6/58 values pinned from an independent
+computation (existing `crowdIndex` + the series); strictly decreasing with
+birthday count and within (0, 1]; `null` cases; only 6/58 and 6/55 carry a
+rate. `parsing.test.js`: `parsePesoAmount` accepts grouped amounts with or
+without ₱ and rejects empty, negative, zero, exponent, suffix ("49.5M") and
+overflowing input. `npm test` → **62/62** (54 → 62); build clean.
+
+### 2. Generate tab and How it works (UI)
+
+- Settings: optional **Current jackpot** box (₱ prefix) on 6/58 and 6/55 only;
+  unreadable text swaps the hint to "Type the amount in pesos, e.g.
+  49,500,000."; not persisted, cleared on game switch.
+- Each row, under the score: **Keeps 99.2%**, plus **≈ ₱49.1M** once a jackpot
+  is typed (compact PHP format).
+- Under the list: one line explaining Keeps (average draw, before any tax).
+- How it works → The crowd score: a new paragraph on what the score is worth.
+
+**Checked in Chrome** (dev server, 1920 px wide, light theme): on 6/58 every
+row's Keeps matched its birthday count and every ₱ figure matched the expected
+value for a ₱49.5M jackpot; "50M" swapped the hint and hid the ₱ figures; 6/49
+hid the box, figures and note; 6/55 showed them; switching games cleared the
+box; no console errors after a reload.
+
+### 3. Crowd model re-fit check
+
+Re-ran `scripts/calibrate-crowd-model.mjs` on the current files: β = 0.523 ±
+0.100 (×1.69), γ = 1.352 ± 0.295 (×3.87) vs the shipped 0.49 / 1.40, inside one
+standard error. Constants unchanged.
+
+**Data note for the owner:** `6-58.txt` changed since the 2026-09-27 fit (then
+1,514 draws and 64 winners; now 1,556 and 62). More draws with fewer winners
+means earlier rows changed; worth a check against PCSO's records.
+
+### As built
+
+- Matches the approved design. Not checked at phone width or in dark mode in
+  the browser; both rely only on the existing responsive layout and theme
+  tokens.
+- UI strings stay inline: the app is English-only (BRIEF §12) and every
+  component does the same.
+- Later: the Dashboard scorecard still shows only the score.
+
+### Open questions added
+
+11. **Average-draw figures understate big-jackpot splits.** Rollover jackpots
+    draw more players, so splits are likelier exactly when the prize is
+    biggest. Modelling winners per draw against jackpot size needs jackpot
+    amounts per draw; the current files carry only numbers and winner counts.
+
+---
+
+## 2026-12-04 — Remember loaded draws
+
+Built test-first; the owner approved the plan, the card wording and the
+bad-file behaviour before any code.
+
+### 1. Saved draws per game (`src/lib/storage.js`, `src/App.jsx`)
+
+**Before:** draws loaded on Reports (a file or demo data) lived only in
+memory; a reload or a game switch dropped them, so Reports and Dashboard
+needed the file again.
+**After:** `loadDraws` / `saveDraws` keep them per game under
+`lotto-loaded-draws:{pick}-{max}` as `{ fileName, draws, winners }` (BRIEF §8).
+A game switch loads that game's record; the handler that loads, replaces or
+clears draws saves them, never an effect. A record loads all or nothing.
+
+### 2. Reports upload card (UI)
+
+- The description ends with "Loaded draws stay saved in this browser for this
+  game until you press Clear."
+- A file with no valid draws now only shows the error, naming the file; the
+  loaded draws, their saved copy and any report on screen stay. Before, it
+  cleared them, which would now also have erased the saved copy.
+
+**Verified by** `storage.test.js` (20 tests, in-memory storage stub): round
+trips with winner counts and for demo data without; games kept apart; a
+cleared record loads empty; 13 damaged records (a number above the max or 0,
+five numbers, a repeat, a number as text or fractional, misaligned, negative
+or fractional winner counts, wrong field types, a bare list) and unreadable
+JSON all load as no draws; a refused write logs and doesn't throw. No engine
+code changed, so the §5 10k-iteration harness is unchanged. `npm test` →
+**82/82** (62 → 82); build clean.
+
+**Checked in Chrome** (dev server, 1568 px wide, light theme): a made-up
+3-draw file with winner counts survived reloads on Reports and Dashboard; a
+made-up `results.csv` with no draws showed "No valid 6-number draws between 1
+and 58 found in results.csv." while the chip, the 5 charts and the saved copy
+stayed; 6/42 started empty, kept its demo data (30 draws) across a reload, and
+6/58 got its file back on switching; 6/58 demo data (40 draws) survived a
+reload; Clear left an empty record and an empty card after a reload; no
+console errors after a reload. The site's storage was restored afterwards.
+
+### As built
+
+- Matches the approved plan and design. Not checked at phone width or in dark
+  mode; the change is one sentence in existing styles.
+- The record holds the parsed draws, not the file; nothing leaves the browser.
+- If the browser refuses to save (storage full, private mode), the draws work
+  for the visit but aren't remembered, per BRIEF §9.
+
+### Findings (not fixed here)
+
+- **On the dev server, a reload wipes the open game's excluded combos.** Seen
+  twice on 6/58: a stored combo read `[]` after a dev reload, while the
+  production build (`vite preview`) kept it. Likely cause: `React.StrictMode`
+  runs mount effects twice in dev, and the save effects in `App.jsx` write the
+  empty starting state before the second load reads it. History and settings
+  use the same pattern, so they likely behave the same (not checked). The
+  published site is unaffected, but dev-server checks of those lists mislead.
+- **BRIEF §8 doesn't list `lotto-generation-history:{key}`,** which the code
+  has stored since the dashboard was added.
+
+---
+
+## 2026-12-04 — Keep stored data on a dev reload
+
+Fixes both findings above; the owner chose to fix them.
+
+### 1. Save only after the game's data is loaded (`src/App.jsx`)
+
+**Before:** the save effects for excluded combos, history and settings ran on
+mount with the empty starting state. In dev, `React.StrictMode` runs mount
+effects twice, so the second load read what the first pass had just written:
+a reload on the dev server wiped the open game's lists. A game switch also
+briefly wrote one game's data under the other's key before correcting it.
+**After:** `loadedGameKey` records which game's data is in state, and the save
+effects skip until it matches the selected game (BRIEF §8).
+
+**Verified by** Chrome on the dev server (StrictMode on): a stored 6/58 combo,
+settings (recent, 77) and a history entry survived a reload, where before the
+fix the combo read `[]`; switching to 6/42 kept its own stored combo and left
+6/58's untouched; Generate + Exclude still saved (2 combos, 6 history entries)
+and both survived a second reload; no console errors after a reload. The
+site's storage was restored afterwards. `npm test` → 82/82; build clean. No
+automated test: rendering `App` needs jsdom and Testing Library, which the
+project doesn't have.
+
+### 2. BRIEF §8 lists `lotto-generation-history:{key}` (49dc103)
+
+---
+
+## 2026-12-04 — No Weak tickets
+
+The owner approved the rule (BRIEF §5, CLAUDE.md §5), the drop order and the
+wording before any code. Built test-first.
+
+### 1. Birthday-range limit (`src/lib/generator.js`, `src/lib/scoring.js`)
+
+**Before:** birthday weights only nudged picks toward 32+; with Avoid birthday
+range on, 4.1% of 6/58 tickets still had 4+ numbers from 1–31 (Weak), and
+more on the smaller games.
+**After:** with the toggle on, a ticket with 4+ numbers from 1–31 is rejected
+(`exceedsBirthdayLimit`). The limit drops first in the cascade, so on a game
+that can't meet it only this rule goes. Where a game has too few numbers above
+31 (`canMeetBirthdayLimit`, e.g. Custom 6/30) it starts out dropped; without
+that, each such ticket first burned the 1,000-attempt budget (≈60 ms).
+
+Share of tickets the rule turns away (10,000 generated per game with the
+toggle on, measured before the change):
+
+| Game | 4+ numbers from 1–31 |
+|---|---|
+| 6/58 | 4.1% |
+| 6/55 | 7.0% |
+| 6/49 | 13.6% |
+| 6/45 | 22.8% |
+| 6/42 | 34.7% |
+| Custom 6/30 | 100% (limit dropped) |
+
+**Verified by** `generator.test.js`: 10k 6/58 rows all within the limit and
+every other §5 check, against an exact 4.43% from the tiered sampler alone
+(successive-sampling computation; a 10k sampler run sits inside 5σ of it);
+10k rows with the toggle off still give ≈36% such tickets and never report the
+limit; 10k Custom 6/30 rows drop only the limit and pass every other filter.
+`scoring.test.js`: known answers at 3 vs 4 numbers and at the 31/32 boundary;
+on 6/58 the limit matches the Weak band for 0–6 numbers from 1–31;
+`canMeetBirthdayLimit` for 6/58, 6/34, 6/33, 6/30 and 3/20. `npm test` →
+**96/96** (82 → 96); build clean.
+
+### 2. Generate tab and How it works (UI)
+
+- Toggle hint: "Favors 32+ and rejects tickets with 4+ numbers from 1–31."
+- Banner name when dropped: "birthday-range limit".
+- How it works → Avoid birthday range: "Any ticket with 4 or more numbers from
+  1–31 is also rejected; on Ultra Lotto 6/58 those are exactly the tickets
+  scored Weak."
+
+**Checked in Chrome** (dev server): 50 tickets on 6/58 and 50 on 6/42, each
+with at most 3 numbers from 1–31 and nothing relaxed; Custom 6/30 relaxed only
+the limit and the banner read "Filters relaxed: birthday-range limit."; the new
+hint and How it works sentence showed; no console errors. The site's storage
+was restored afterwards.
+
+### As built
+
+- Matches the approved plan and wording, plus the up-front drop for games that
+  can't meet the limit (found when the 6/30 test timed out).
+- The test suite now takes ≈16 s (was ≈8 s), from the new 10k runs.
+- Not checked at phone width or in dark mode: text-only changes in existing
+  styles. The layout screenshot timed out in Chrome and was skipped.
+- Later: the relaxed banner's generic advice ("try reducing your exclusion list
+  or loosening the toggles") doesn't say why on a game like 6/30, which has no
+  numbers above 31.
+
+---
+
+## 2026-12-05 — Check your own numbers
+
+The owner approved the plan, the Check tab layout and the rule lines (ASCII
+mockups) before any code. Built test-first.
+
+### 1. The generator's rules in one place (`src/lib/rules.js`, cc6c4fc)
+
+**Before:** the sum-window, parity, low/high, spread, ending-digit and run
+checks sat inline in `generator.js`.
+**After:** they live in `rules.js`, unchanged, and the generator calls them.
+The Check tab uses the same checks, so a ticket can't pass one and fail the
+other. The test oracles moved to `src/lib/__tests__/ruleOracles.js`, shared by
+both harnesses.
+
+**Verified by** the existing 10k-row generator harness, unchanged: 96/96
+before and after the move.
+
+### 2. Rules a ticket breaks (`findBrokenRules`, c36cb7f)
+
+Lists the rules a ticket breaks, each with the figures its message needs,
+judged as Generate judges with both switches on (BRIEF §5): all-high tickets
+pass, the birthday-range limit is skipped where a game can't meet it, and the
+excluded set isn't checked.
+
+Share of random 6/58 tickets that break each rule (10,000 uniform tickets,
+crypto RNG, one run while planning):
+
+| Rule | Share |
+|---|---|
+| 4+ numbers from 1–31 | 41.2% |
+| Sum outside 119–284 | 7.2% |
+| 3+ in a row | 3.9% |
+| Span below 23 | 2.8% |
+| All even or all odd | 2.5% |
+| All 29 or lower | 1.2% |
+| 4+ ending in one digit | 0.4% |
+| 5+ evenly spaced | 0.03% |
+
+**Verified by** `rules.test.js` (19 tests): known answers at every boundary on
+6/58 (sums 118/119 and 284/285, span 22/23, 3 vs 4 numbers from 1–31, 3 vs 4
+ending in one digit, 2 vs 3 in a row with the longest run named, 4 vs 5 evenly
+spaced, all even, all odd, all low; all high passes); Custom 6/30 never flags
+the limit; the order numbers are typed in doesn't matter. 10k generated 6/58
+tickets break no rule. 10k random 6/58 tickets and 10k random 5/20 tickets
+agree with the independent oracles on every rule (5/20 exercises the evenly
+spaced rule, which is rare on 6/58, and can't meet the limit, so it never shows
+there). The all-even, all-odd, all-low and 4+-from-1–31 shares sit within 5σ of
+their exact values (1.17%, 1.17%, 1.17%, 40.4%). `npm test` → **115/115**
+(96 → 115); build clean.
+
+### 3. Check tab (UI, 1abcac5)
+
+- A new tab after Generate (BRIEF §6.5): type or paste tickets, one per line,
+  re-checked as you type; the hint counts lines it can't read.
+- Each ticket gets Generate's row (now `src/components/ticket-row.jsx`, shared)
+  without the copy and exclude buttons, plus one line per broken rule, or
+  "✓ Passes every rule".
+- The jackpot box (`src/components/jackpot-field.jsx`) is shared too: one
+  value for both tabs.
+
+**Checked in Chrome** (dev server, 1920 px wide, light theme; phone width in a
+360 px frame): on 6/58 the three mockup tickets showed exactly the mockup's
+figures and lines (1 Weak, Keeps 80.3%, ≈ ₱39.8M; 83 Excellent, 99.2%,
+≈ ₱49.1M; 57 Fair, 98.7%, ≈ ₱48.9M), and a 3-number line read "1 line
+skipped: each ticket needs 6 different numbers from 1–58."; every other rule
+line showed on a ticket made for it, and the evenly spaced ticket scored 0
+with Keeps hidden. A jackpot typed on Check showed on Generate, and "50M"
+typed on Generate swapped the hint on Check and hid the ₱ figures. On 6/42
+the same 11 lines re-read as 2 tickets and 9 skipped lines, with no jackpot
+box or Keeps; 6/55 showed both, with its own sum window (113–269); switching
+game cleared the jackpot. Generate still showed 5 rows with copy, exclude,
+Keeps and ₱, and no rule lines. No console errors after a reload. The site's
+storage was restored afterwards.
+
+### As built
+
+- Matches the approved plan and mockups.
+- BRIEF §6 now lists every tab, Dashboard included (it was missing); Excluded,
+  Reports and How it works moved to §6.6–6.8.
+- Typed tickets aren't saved across reloads, as planned.
+- Not checked in dark mode: the tab uses existing tokens only, and the ✕
+  marks use `--warning`, which both modes set.
+- Below about 358 px of layout width the sixth ball wraps to a second line, on
+  Generate as on Check (the shared row). Seen in the frame, whose desktop
+  scrollbar left 350 px; at 360 px all six fit.
+
+### Findings (not fixed here)
+
+- **The paste parser is quiet about two kinds of line,** which shows more on
+  Check than on Excluded: a line starting with a letter ("Ticket 1: 03 07 …")
+  is ignored without counting as skipped, and a number out of range on a line
+  with six valid ones is dropped ("… 52 99" on 6/58 checks the other six). The
+  balls show what was checked. Both come from `parseCombosFromText`, shared
+  with the Excluded tab.
+
+---
+
 ## Template for future entries
 
 ```markdown

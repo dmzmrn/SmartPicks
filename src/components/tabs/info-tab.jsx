@@ -60,13 +60,25 @@ export default function InfoTab() {
               lucky 7, multiples of 5 or shared last digits showed no measurable effect, so they
               are not scored.
             </p>
+            <p>
+              What the score is worth: on Ultra Lotto 6/58 someone hits the jackpot only about once
+              every <Figure>25</Figure> draws, so even an average ticket keeps about{" "}
+              <Figure>98%</Figure> of a jackpot it wins. Two numbers from 1–31 keep about{" "}
+              <Figure>99%</Figure>, all six about <Figure>80%</Figure>, and an evenly spaced ticket
+              can keep almost nothing. The Generate tab shows this as <em>Keeps</em> under each
+              score — in pesos when you type the current jackpot — for the games with winner data
+              (6/58 and 6/55). It describes an average draw: big jackpots draw more players, so
+              splits are likelier then.
+            </p>
           </Section>
 
           <Section title="Avoid birthday range (tiered weights)">
             <p>
               Numbers 1–12 are sampled with weight <Figure>0.18</Figure>, 13–31 with{" "}
               <Figure>0.40</Figure> and 32+ with <Figure>1.00</Figure>. This nudges picks toward
-              the underused upper range without forbidding low numbers.
+              the underused upper range without forbidding low numbers. Any ticket with 4 or more
+              numbers from 1–31 is also rejected; on Ultra Lotto 6/58 those are exactly the tickets
+              scored Weak.
             </p>
           </Section>
 

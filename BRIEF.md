@@ -68,8 +68,8 @@ Every color is a CSS token in `src/index.css`; components never hardcode colors.
 
 ```js
 export const PRESETS = {
-  "6/58": { pick: 6, max: 58, label: "Ultra Lotto 6/58", schedule: "Tue, Fri, Sun" },
-  "6/55": { pick: 6, max: 55, label: "Grand Lotto 6/55", schedule: "Mon, Wed, Sat" },
+  "6/58": { pick: 6, max: 58, label: "Ultra Lotto 6/58", schedule: "Tue, Fri, Sun", jackpotWinnersPerDraw: 62 / 1556 },
+  "6/55": { pick: 6, max: 55, label: "Grand Lotto 6/55", schedule: "Mon, Wed, Sat", jackpotWinnersPerDraw: 75 / 1572 },
   "6/49": { pick: 6, max: 49, label: "Super Lotto 6/49", schedule: "Tue, Thu, Sun" },
   "6/45": { pick: 6, max: 45, label: "Mega Lotto 6/45", schedule: "Mon, Wed, Fri" },
   "6/42": { pick: 6, max: 42, label: "Lotto 6/42", schedule: "Tue, Thu, Sat" },
@@ -78,6 +78,8 @@ export const PRESETS = {
 ```
 
 **Custom game:** user-configurable. Clamp `pick ∈ [1, 20]`, `max ∈ [2, 99]`, `pick ≤ max`.
+
+**Jackpot winners per draw** (`jackpotWinnersPerDraw`): jackpot winners ÷ draws in the owner's PCSO draw files, evenly spaced draws left out as in the crowd-model fit (`scripts/calibrate-crowd-model.mjs`). Only games with real winner data carry it; every expected-share figure is hidden for the others.
 
 ---
 
@@ -123,7 +125,7 @@ const sumStats = (pick, max) => {
 ```
 
 ### Filter cascade
-Per attempt budget = **1000** attempts per stage. If a stage exhausts, drop filters in this order and retry: **digit → spread → consecutive → sum → pattern**. Hard filters (parity, all-low, excluded set) never drop.
+Per attempt budget = **1000** attempts per stage. If a stage exhausts, drop filters in this order and retry: **birthday → digit → spread → consecutive → sum → pattern**. The birthday-range limit goes first so that dropping it never takes the other filters with it; on a game that can't meet it (fewer than `pick − 3` numbers above 31, e.g. Custom 6/30) it starts out dropped, with no attempts spent. Hard filters (parity, all-low, excluded set) never drop.
 
 Return `{ picks: number[], relaxed: string[] } | null`.
 
@@ -140,8 +142,11 @@ Return `{ picks: number[], relaxed: string[] } | null`.
 | 7 | **3+ consecutive run** | toggle ON, droppable | No run of 3 consecutive integers in sorted picks |
 | 8 | **Excluded set** | always on, hard | Reject if `picks.join("-")` is in active excluded Set |
 | 9 | **Arithmetic pattern** | always on, droppable (last) | Reject if ≥ `max(4, pick − 1)` numbers are evenly spaced (e.g. 09·18·27·36·45·54 — 433 PCSO jackpot winners, 1 Oct 2022). `src/lib/patterns.js` |
+| 10 | **Birthday-range limit** | toggle ON, droppable (first) | Reject if ≥ 4 numbers are in 1–31 (`exceedsBirthdayLimit`, `src/lib/scoring.js`). On 6/58 that is exactly the Weak band. Starts out dropped where `canMeetBirthdayLimit(pick, max)` is false. |
 
-**Reporting `relaxed[]`:** filter out `"consecutive"` if `avoidSequential` was OFF (not a real relaxation).
+Rules 2–7 are checked by the helpers in `src/lib/rules.js`, the generator's only copy of them.
+
+**Reporting `relaxed[]`:** filter out `"consecutive"` if `avoidSequential` was OFF (not a real relaxation). `"birthday"` is never added while `avoidBirthdays` is OFF.
 
 ### Per-result statistics (for the badge)
 ```js
@@ -163,11 +168,28 @@ const computeStats = (picks, max) => {
 };
 ```
 
+### Expected jackpot share (what the crowd score is worth)
+`expectedJackpotShare(picks, pick, max, jackpotWinnersPerDraw)` in `src/lib/scoring.js`. If the ticket wins, the other players holding it number `K ~ Poisson(m)` with `m = jackpotWinnersPerDraw × crowdIndex`, and the jackpot is split evenly, so the expected share kept is `(1 − e^(−m)) / m`. Returns `null` for games without winner data and for evenly spaced tickets (off the crowd model's scale). Figures describe an **average draw**: bigger jackpots draw more players, so real splits are likelier then.
+
+### Rules a ticket breaks (Check tab)
+`findBrokenRules(picks, pick, max)` in `src/lib/rules.js` lists the rules from the table above that a ticket breaks, judged as Generate judges with both switches on, using the generator's own checks. All-high tickets pass; the birthday-range limit is skipped where `canMeetBirthdayLimit` is false; the excluded set is not checked. Returned in this order, each with the figures its message needs:
+
+| `rule` | Figures |
+|---|---|
+| `birthday` | `count`, `limit` (3) |
+| `consecutive` | `start`, `length` of the longest run |
+| `pattern` | `length` of the longest evenly spaced subset |
+| `sum` | `sum`, `lowest`, `highest` — the whole sums that pass (119–284 on 6/58) |
+| `parity` | `parity`: `"even"` or `"odd"` |
+| `allLow` | `lowTop` = ⌊max / 2⌋ |
+| `spread` | `spread`, `minimum` |
+| `digit` | `digit`, `count` |
+
 ---
 
 ## 6. UI structure (generator app)
 
-shadcn `Tabs`: `generate` | `excluded` | `reports` | `info`.
+shadcn `Tabs`: `generate` | `check` | `dashboard` | `excluded` | `reports` | `info`.
 
 ### 6.1 Header
 - Sticky top bar: accent logo tile + "Smart Pick" + tagline "Lottery numbers the crowd doesn't play" + settings (Appearance dialog: Mode, Accent, Reset)
@@ -185,9 +207,10 @@ shadcn `Tabs`: `generate` | `excluded` | `reports` | `info`.
 ### 6.4 Generate tab
 
 **Options Card:**
-- shadcn `Switch` "Avoid birthday range (1–31)" — defaults ON
+- shadcn `Switch` "Avoid birthday range (1–31)" — defaults ON; hint "Favors 32+ and rejects tickets with 4+ numbers from 1–31."
 - shadcn `Switch` "Avoid 3+ consecutive" — defaults ON
 - shadcn `Slider` "Sets" range `[1, 20]`, default `5`, with right-aligned numeric label
+- `Input` "Current jackpot (optional)" with a `₱` prefix — only for games with `jackpotWinnersPerDraw` (6/58, 6/55). Read by `parsePesoAmount` (digits, comma/space grouping, optional ₱); unreadable text swaps the hint to "Type the amount in pesos, e.g. 49,500,000." Not persisted; cleared on game switch. One value shared with the Check tab's box (`src/components/jackpot-field.jsx`).
 
 **Generate Button:** full-width primary `Button` inside the settings card, label `Generate {n} pick{s}`. Disabled while loading. Loading state label: "Generating…".
 
@@ -198,16 +221,41 @@ shadcn `Tabs`: `generate` | `excluded` | `reports` | `info`.
 - `Input` (separator, max 8 chars, default `", "`, disabled when vertical with `title` attr explaining why)
 - "Copy all" `Button` right-aligned (changes to "✓ Copied" for 1.5s)
 
-**Result row** (per generated set):
+**Result row** (per generated set; `src/components/ticket-row.jsx`, shared with the Check tab):
 - Monospace index `#01`
 - Column container holding:
   - **Ball row:** 40px circles; numbers 32+ use the accent fill (`bg-primary`), 1–31 stay neutral (`bg-secondary` + border). A legend under the list explains it.
   - **Stats line** (12px, muted labels, foreground values): `Sum` `z` `Low/High` `Even/Odd` `Span`
 - **Crowd score** (`src/lib/scoring.js`): 0–100 number + label + thin accent meter. Score = share of all combinations more crowded than this one (calibrated model — see `docs/RESEARCH_LOG.md`, 2026-09-27)
+- **Keeps** (games with winner data only), under the crowd score: `Keeps {x.x}%` from `expectedJackpotShare` (§5), plus `≈ ₱{compact}` once a jackpot is typed. Hidden for evenly spaced tickets. Under the list, one line explains it: expected share of the jackpot if that ticket wins, since others may hold it; average draw, before any tax.
 - Per-row Copy icon button (tooltip) → check icon for 1.5s
 - Per-row Exclude icon button (tooltip) → check icon + disabled when in excluded set
 
-### 6.5 Excluded tab — three Cards
+### 6.5 Check tab
+Check your own numbers (`src/modules/check/`). Two columns on `lg` like Generate (input card 320px | checked tickets), one column on a phone.
+
+**Your numbers card:**
+- `Textarea` (5 rows, monospace), one ticket per line, read by `parseCombosFromText` for the current game. Re-checked as you type; no button.
+- Hint under it: "Spaces, commas or dashes all work."; when lines can't be read: "{n} line{s} skipped: each ticket needs {pick} different numbers from 1–{max}."
+- The same "Current jackpot (optional)" box as Generate (6/58, 6/55 only), bound to the same value: typed on either tab, it shows on both.
+- The typed text lives in App state: kept across tab and game switches (re-read for the new game), not across reloads.
+
+**Checked tickets card:** one row per ticket — the Generate row without its copy and exclude buttons (balls, stats line, crowd score, Keeps). Under the stats line, one line per rule broken, from `findBrokenRules` (§5), in its order:
+
+| Rule | Line (6/58 examples) |
+|---|---|
+| birthday | `6 numbers from 1–31 (limit 3)` |
+| consecutive | `3 in a row: 11 · 12 · 13` |
+| pattern | `6 numbers evenly spaced` |
+| sum | `Sum 97 is outside 119–284` |
+| parity | `All even` / `All odd` |
+| allLow | `All 29 or lower` |
+| spread | `Span 15 is below 23` |
+| digit | `4 numbers end in 7` |
+
+None broken: "✓ Passes every rule". Under the list: the ball legend, the Keeps note, and "Rules are checked as Generate applies them with both switches on." Nothing typed: "Nothing to check yet".
+
+### 6.6 Excluded tab — three Cards
 
 **1. Exclusion Mode Card**
 - Pill `Button` group: Off | All-time | Recent only
@@ -249,7 +297,7 @@ const effectiveExcludedList =
 - Each entry: small balls (size `sm`, 32px) + ✕ remove button
 - "Clear All" button at top (`variant="destructive"`)
 
-### 6.6 Reports tab
+### 6.7 Reports tab
 Render the Reports module — see Section 7. Pass current preset:
 ```jsx
 <ReportsModule
@@ -260,12 +308,12 @@ Render the Reports module — see Section 7. Pass current preset:
 ```
 Lazy-load: `const ReportsModule = lazy(() => import("./modules/reports/ReportsModule"))`.
 
-### 6.7 How It Works tab
+### 6.8 How It Works tab
 Vertical Cards. Required sections (in order):
 
 1. **What this tool does** — Anti-jackpot-splitting framing
-2. **The crowd score** — calibrated model, what the number means
-3. **Avoid birthday range (tiered weights)** — Explain the 0.18/0.40/1.0 scheme with marginal probabilities
+2. **The crowd score** — calibrated model, what the number means, and what it is worth (expected jackpot share; describes an average draw)
+3. **Avoid birthday range (tiered weights)** — Explain the 0.18/0.40/1.0 scheme with marginal probabilities, and the 4-number limit (exactly the Weak band on 6/58)
 4. **Avoid 3+ consecutive** — Visual pattern avoidance
 5. **Evenly spaced patterns (always on)** — the 433-winner draw
 6. **Statistical balance (always on)** — Asymmetric sum window, parity, low/high
@@ -293,19 +341,21 @@ ReportsModule({
 
 ### 7.2 State machine
 1. **Initial:** no draws loaded → upload card visible, Generate Report disabled, empty state below
-2. **Loaded:** draws parsed → upload card shows file chip + count, Generate Report enabled
+2. **Loaded:** draws parsed, or saved draws found for this game (Section 8) → upload card shows file chip + count, Generate Report enabled
 3. **Generated:** Generate clicked → all charts render below upload card
 
 **Reset rules:**
-- Switching the parent's `pick`/`max` resets state (the file isn't valid for a different game)
-- Clicking "Clear" resets state but keeps preset
+- Switching the parent's `pick`/`max` resets the report and shows that game's own saved draws, if any (a file is only valid for its own game)
+- Clicking "Clear" resets state, keeps the preset and forgets this game's saved draws
+- A file with no valid draws only shows the error; the loaded draws, their saved copy and any report on screen stay
 
 ### 7.3 File upload card
 - `Card` with shadcn `Button` (`variant="outline"` initially, `"secondary"` once loaded → "Replace file")
 - `Button variant="ghost" size="sm"` "Load demo data" — uses `sampleDraws6_58` for 6/58, otherwise `generateMockDraws(pick, max, 30)`
 - `Button variant="ghost" size="sm"` "Clear" (when loaded)
+- Description ends with "Loaded draws stay saved in this browser for this game until you press Clear."
 - Inline file-chip after upload: `{filename} · {N} draws loaded`
-- Inline error (red bordered alert) if no valid draws found
+- Inline error (red bordered alert) if the file has no valid draws, naming it: "No valid {pick}-number draws between 1 and {max} found in {filename}."
 - Footer row: status hint left, "Generate Report" button right (`disabled={!hasDraws}`)
 
 ### 7.4 Parser
@@ -404,9 +454,13 @@ Per game key (`{pick}-{max}`):
 ```
 lotto-excluded-combos:{key}      → JSON array of combos (number[][])
 lotto-exclusion-settings:{key}   → JSON { mode: "off"|"all-time"|"recent", recentN: number }
+lotto-generation-history:{key}   → JSON array of { ts: number, picks: number[], relaxed: string[] } (newest 1,000 kept)
+lotto-loaded-draws:{key}         → JSON { fileName: string, draws: number[][], winners: (number|null)[] }
 ```
 
-**Load on mount + on preset change.** Validate parsed JSON shape; fall back to defaults on error. Log `console.error` on write failure (storage full / private mode).
+**Load on mount + on preset change.** Validate parsed JSON shape; fall back to defaults on error. Log `console.error` on write failure (storage full / private mode). Save only once the selected game's data has been loaded, so a mount (run twice in dev by StrictMode) or a game switch never writes the empty starting state or another game's data.
+
+**Loaded draws** (an uploaded file or demo data) are saved by the handler that loads, replaces or clears them — never by an effect, so a mount or a game switch can't write over a saved record. `winners` is empty (no winner column, as in demo data) or one entry per draw. The record loads all or nothing: any invalid draw, winner count or field loads as no draws.
 
 ---
 
@@ -419,7 +473,7 @@ lotto-exclusion-settings:{key}   → JSON { mode: "off"|"all-time"|"recent", rec
 - **localStorage failures:** silent fallback with `console.error`, never crash
 - **Clipboard API:** if `navigator.clipboard` unavailable, fall back to hidden-textarea + `document.execCommand("copy")`
 - **Crypto API:** if `crypto.getRandomValues` is unavailable, generation throws — no `Math.random()` fallback (CLAUDE.md §5)
-- **Game switch in Reports:** auto-reset uploaded draws (a 6/58 file isn't valid for 6/42)
+- **Game switch in Reports:** each game keeps its own saved draws, so a 6/58 file never shows for 6/42; the report resets
 - **BigInt formatting:** for jackpot odds `C(58, 6)`, use BigInt factorials and `Number()` only at format time
 
 ---
@@ -444,18 +498,24 @@ project-root/
     │   ├── result-stats.jsx        (per-row z-score badge)
     │   ├── game-preset-selector.jsx
     │   ├── stats-bar.jsx
+    │   ├── ticket-row.jsx          (one ticket's row and list notes, shared by Generate and Check)
+    │   ├── jackpot-field.jsx       (the optional jackpot box, shared by Generate and Check)
     │   └── tabs/
     │       ├── generate-tab.jsx
     │       ├── excluded-tab.jsx
     │       └── info-tab.jsx
     ├── lib/
     │   ├── generator.js            (rng, weighted sample, filter cascade)
+    │   ├── rules.js                (the generator's ticket rules: sum window, parity, low/high, spread, digits, runs)
     │   ├── stats.js                (sumStats, computeStats, factorial, combinations)
     │   ├── storage.js              (load/save helpers, key constants, clamp)
     │   ├── parsing.js              (parseDrawsFromText, parse helpers)
     │   ├── clipboard.js            (handleCopy with fallback)
     │   └── presets.js              (PRESETS constant)
     └── modules/
+        ├── check/
+        │   ├── CheckModule.jsx      (Check tab: typed tickets, scored and checked)
+        │   └── BrokenRulesList.jsx  (one line per broken rule)
         └── reports/
             ├── ReportsModule.jsx
             ├── FileUploadCard.jsx
@@ -478,10 +538,18 @@ project-root/
 - [ ] Custom game accepts pick `[1, 20]`, max `[2, 99]`, with `pick ≤ max`
 - [ ] Generate produces N sets respecting both toggles
 - [ ] Warning banner appears when any filter was relaxed (and only mentions filters that were actually on)
+- [ ] With Avoid birthday range on, no ticket has 4+ numbers from 1–31; on a game that can't meet that (e.g. Custom 6/30), only the birthday-range limit is relaxed and the banner names it
 - [ ] Per-row stats line shows correct z-score; crowd score matches `scoreRow`
+- [ ] On 6/58 and 6/55 each row shows `Keeps x.x%` under its score and a typed jackpot adds `≈ ₱` amounts; unreadable input swaps the hint; the box, figures and note are hidden on 6/49, 6/45, 6/42 and Custom; switching game clears the box
 - [ ] Copy works in both orientations with custom separator; separator field disabled in vertical mode
 - [ ] Per-row Exclude button toggles to "✓ Saved"; Excluded tab badge count updates immediately
 - [ ] Recent-only mode honors N; switching modes is instant; status line updates correctly
+
+### Check
+- [ ] Typed or pasted tickets (spaces, commas, dashes) are checked as you type; the hint counts unreadable lines and names the game's pick and max
+- [ ] Each ticket shows the same balls, stats line, crowd score and Keeps as a generated pick, and exactly the rules `findBrokenRules` returns, in its order; "✓ Passes every rule" when none
+- [ ] The jackpot box shows on 6/58 and 6/55 only; a jackpot typed on Generate or Check shows on both; switching game clears it
+- [ ] Typed tickets survive tab and game switches, and are re-read for the new game
 
 ### Excluded
 - [ ] File import handles `.txt`/`.csv` with comments, multiple separators
@@ -492,7 +560,8 @@ project-root/
 ### Reports
 - [ ] Generate Report button is `disabled` until a file is loaded OR demo data is loaded
 - [ ] All 5 charts render correctly with sample data
-- [ ] Switching the parent's preset resets the Reports state
+- [ ] Switching the parent's preset resets the report and shows that game's own saved draws
+- [ ] Loaded draws (file or demo) are still loaded after a reload, per game, on Reports and Dashboard; Clear forgets them; a file with no valid draws keeps the loaded ones and names the file in the error
 - [ ] Frequency chart highlights hottest and coldest numbers
 - [ ] Heatmap intensity scales with frequency; cells have hover effect
 - [ ] Sort pills in Past Draws table cycle asc/desc on second click

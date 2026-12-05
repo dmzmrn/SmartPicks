@@ -44,11 +44,9 @@ export default function ReportsModule({
         max
       );
       if (parsed.length === 0) {
-        onDrawsChange([], "", []);
         setErrorMessage(
-          `No valid ${pick}-number draws between 1 and ${max} found in this file.`
+          `No valid ${pick}-number draws between 1 and ${max} found in ${file.name}.`
         );
-        setGenerated(false);
         return;
       }
       onDrawsChange(parsed, file.name, winners);

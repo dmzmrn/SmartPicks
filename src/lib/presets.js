@@ -1,6 +1,9 @@
+// jackpotWinnersPerDraw: jackpot winners ÷ draws in the owner's PCSO draw
+// files, evenly spaced draws left out as in the crowd-model fit (reproduce with
+// scripts/calibrate-crowd-model.mjs). Only games with real winner data have it.
 export const PRESETS = {
-  "6/58": { pick: 6, max: 58, label: "Ultra Lotto 6/58", schedule: "Tue, Fri, Sun" },
-  "6/55": { pick: 6, max: 55, label: "Grand Lotto 6/55", schedule: "Mon, Wed, Sat" },
+  "6/58": { pick: 6, max: 58, label: "Ultra Lotto 6/58", schedule: "Tue, Fri, Sun", jackpotWinnersPerDraw: 62 / 1556 },
+  "6/55": { pick: 6, max: 55, label: "Grand Lotto 6/55", schedule: "Mon, Wed, Sat", jackpotWinnersPerDraw: 75 / 1572 },
   "6/49": { pick: 6, max: 49, label: "Super Lotto 6/49", schedule: "Tue, Thu, Sun" },
   "6/45": { pick: 6, max: 45, label: "Mega Lotto 6/45", schedule: "Mon, Wed, Fri" },
   "6/42": { pick: 6, max: 42, label: "Lotto 6/42", schedule: "Tue, Thu, Sat" },

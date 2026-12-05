@@ -6,6 +6,7 @@ export const storageKeys = (pick, max) => {
     excluded: `lotto-excluded-combos:${k}`,
     settings: `lotto-exclusion-settings:${k}`,
     history: `lotto-generation-history:${k}`,
+    draws: `lotto-loaded-draws:${k}`,
   };
 };
 
@@ -84,4 +85,38 @@ export const loadHistory = (pick, max) => {
 
 export const saveHistory = (pick, max, list) => {
   safeWrite(storageKeys(pick, max).history, list.slice(-HISTORY_LIMIT));
+};
+
+const noDraws = () => ({ fileName: "", draws: [], winners: [] });
+
+const isValidDraw = (draw, pick, max) =>
+  Array.isArray(draw) &&
+  draw.length === pick &&
+  new Set(draw).size === pick &&
+  draw.every((n) => Number.isInteger(n) && n >= 1 && n <= max);
+
+const isValidWinnerCount = (count) =>
+  count === null || (Number.isInteger(count) && count >= 0);
+
+// Demo data has no winner column, so winners is either empty or one per draw.
+const winnersMatchDraws = ({ draws, winners }) =>
+  winners.length === 0 || winners.length === draws.length;
+
+const isValidDrawsRecord = (record, pick, max) =>
+  Boolean(record) &&
+  typeof record.fileName === "string" &&
+  Array.isArray(record.draws) &&
+  Array.isArray(record.winners) &&
+  winnersMatchDraws(record) &&
+  record.draws.every((draw) => isValidDraw(draw, pick, max)) &&
+  record.winners.every(isValidWinnerCount);
+
+// All or nothing: a damaged record loads as no draws, never as part of a history.
+export const loadDraws = (pick, max) => {
+  const record = safeRead(storageKeys(pick, max).draws);
+  return isValidDrawsRecord(record, pick, max) ? record : noDraws();
+};
+
+export const saveDraws = (pick, max, record) => {
+  safeWrite(storageKeys(pick, max).draws, record);
 };

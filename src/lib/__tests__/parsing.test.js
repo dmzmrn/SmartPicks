@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseDrawsFromText, parseCombosFromText } from "../parsing.js";
+import { parseDrawsFromText, parseCombosFromText, parsePesoAmount } from "../parsing.js";
 
 describe("parseDrawsFromText — winner column support", () => {
   it("parses the documented format: numbers plus trailing winner count", () => {
@@ -103,5 +103,20 @@ describe("parseCombosFromText (exclusion import — unchanged contract)", () => 
     const { combos, skipped } = parseCombosFromText("1 2 13 24 35 46\n5 6", 6, 58);
     expect(combos).toEqual([[1, 2, 13, 24, 35, 46]]);
     expect(skipped).toBe(1);
+  });
+});
+
+describe("parsePesoAmount — the optional jackpot box", () => {
+  it("reads plain, comma- or space-grouped amounts, with or without the peso sign", () => {
+    expect(parsePesoAmount("49500000")).toBe(49500000);
+    expect(parsePesoAmount("49,500,000")).toBe(49500000);
+    expect(parsePesoAmount("49 500 000")).toBe(49500000);
+    expect(parsePesoAmount(" ₱ 49,500,000.50 ")).toBe(49500000.5);
+  });
+
+  it("returns null for anything that is not a positive, finite amount", () => {
+    const notAmounts = ["", "   ", "abc", "-5", "0", "0.00", "1e9", "12.3.4", "49.5M", "9".repeat(400)];
+    for (const input of notAmounts) expect(parsePesoAmount(input)).toBeNull();
+    expect(parsePesoAmount(undefined)).toBeNull();
   });
 });

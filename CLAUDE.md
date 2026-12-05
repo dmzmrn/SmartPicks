@@ -82,6 +82,7 @@ This tool does NOT predict future lottery numbers. It uses game-theory optimizat
   - **Parity/Range Rows:** Reject all-even, all-odd, and all-low rows. *(All-high rows allowed only when birthday weights are active).*
   - **Number Spread:** Combined picks must span $\ge 40\%$ of the game's maximum number matrix (e.g., span $\ge 23$ for a 6/58 game).
   - **Ending-Digit Diversity:** No single trailing digit (`0–9`) can appear in 4 or more picks within a single combination.
+  - **Birthday-Range Limit:** When birthday weights are active, reject any combination with 4 or more numbers from 1–31.
 
 ### Instructions for Fable 5 Execution
 1. **Maintain Rule Integrity:** Never optimize or refactor code in a way that relaxes or bypasses any of the constraints listed above (aligns with *Section 3: Surgical Changes*).

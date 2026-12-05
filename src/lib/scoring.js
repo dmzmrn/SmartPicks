@@ -26,8 +26,22 @@ const SCORE_BANDS = [
   { min: 0, label: "Weak" },
 ];
 
-const countBirthdayNumbers = (picks) =>
+export const countBirthdayNumbers = (picks) =>
   picks.filter((n) => n <= BIRTHDAY_RANGE_MAX).length;
+
+// With Avoid birthday range on, generated tickets carry at most 3 numbers from
+// 1–31. On 6/58, 4 or more is exactly the Weak band.
+export const MAX_BIRTHDAY_NUMBERS = 3;
+
+export const exceedsBirthdayLimit = (picks) =>
+  countBirthdayNumbers(picks) > MAX_BIRTHDAY_NUMBERS;
+
+// A game can meet the limit only if it has enough numbers above 31 to fill the
+// rest of a ticket (Custom 6/30 has none).
+export const canMeetBirthdayLimit = (pick, max) => {
+  const numbersAboveRange = Math.max(0, max - BIRTHDAY_RANGE_MAX);
+  return pick - numbersAboveRange <= MAX_BIRTHDAY_NUMBERS;
+};
 
 const logPopularity = (birthdayCount, pick) =>
   LOG_POPULARITY_PER_BIRTHDAY_NUMBER * birthdayCount +
@@ -115,4 +129,21 @@ export const scoreRow = (picks, relaxed, pick, max) => {
       ruleReason(relaxed),
     ],
   };
+};
+
+// What the score is worth: the expected share of the jackpot a ticket keeps if
+// it wins. The other holders of a winning ticket number K ~ Poisson(m) and the
+// jackpot is split evenly, so E[1 / (1 + K)] = (1 − e^(−m)) / m.
+export const expectedShareGivenCoWinners = (meanCoWinners) =>
+  meanCoWinners === 0 ? 1 : -Math.expm1(-meanCoWinners) / meanCoWinners;
+
+// On an average draw an average combination is held by `jackpotWinnersPerDraw`
+// other players, and this one by that × its crowd index. null without winner
+// data, and for evenly spaced tickets, which are off the crowd model's scale
+// (433 co-winners on record).
+export const expectedJackpotShare = (picks, pick, max, jackpotWinnersPerDraw) => {
+  if (!jackpotWinnersPerDraw) return null;
+  const sorted = [...picks].sort((a, b) => a - b);
+  if (hasArithmeticPattern(sorted)) return null;
+  return expectedShareGivenCoWinners(jackpotWinnersPerDraw * crowdIndex(sorted, pick, max));
 };

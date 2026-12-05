@@ -9,16 +9,15 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { AlertTriangle, Copy, Check, Ban, Sparkles } from "lucide-react";
-import Ball, { BallLegend } from "@/components/ball";
-import ResultStats from "@/components/result-stats";
-import ScoreBadge from "@/components/score-badge";
-import { computeStats } from "@/lib/stats";
-import { scoreRow, BIRTHDAY_RANGE_MAX } from "@/lib/scoring";
+import TicketRow, { TicketListNotes, formatNumber } from "@/components/ticket-row";
+import JackpotField from "@/components/jackpot-field";
+import { parsePesoAmount } from "@/lib/parsing";
 import { handleCopy } from "@/lib/clipboard";
 
 const COPIED_FEEDBACK_MS = 1500;
 
 const RELAXED_LABELS = {
+  birthday: "birthday-range limit",
   digit: "ending-digit diversity",
   spread: "spread",
   consecutive: "no-consecutive",
@@ -28,8 +27,6 @@ const RELAXED_LABELS = {
 
 const formatRelaxed = (list) =>
   list.map((k) => RELAXED_LABELS[k] || k).join(", ");
-
-const formatNumber = (n) => String(n).padStart(2, "0");
 
 function IconAction({ label, onClick, disabled, children }) {
   return (
@@ -53,24 +50,11 @@ function IconAction({ label, onClick, disabled, children }) {
   );
 }
 
-function ResultRow({ index, picks, relaxed, max, onCopy, onExclude, isSaved, isCopied }) {
-  const stats = computeStats(picks, max);
-  const { score, label } = scoreRow(picks, relaxed, picks.length, max);
+function ResultRow({ onCopy, onExclude, isSaved, isCopied, ...ticket }) {
   return (
-    <li className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:gap-5">
-      <span className="w-6 text-xs font-medium tabular-nums text-muted-foreground">
-        {formatNumber(index + 1)}
-      </span>
-      <div className="flex-1 space-y-2">
-        <div className="flex flex-wrap gap-1.5">
-          {picks.map((n) => (
-            <Ball key={n} n={n} />
-          ))}
-        </div>
-        <ResultStats stats={stats} />
-      </div>
-      <div className="flex items-center justify-between gap-4 sm:justify-end">
-        <ScoreBadge score={score} label={label} />
+    <TicketRow
+      {...ticket}
+      actions={
         <div className="flex gap-1">
           <IconAction label={isCopied ? "Copied" : "Copy numbers"} onClick={onCopy}>
             {isCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
@@ -83,8 +67,8 @@ function ResultRow({ index, picks, relaxed, max, onCopy, onExclude, isSaved, isC
             {isSaved ? <Check className="h-4 w-4" /> : <Ban className="h-4 w-4" />}
           </IconAction>
         </div>
-      </div>
-    </li>
+      }
+    />
   );
 }
 
@@ -128,6 +112,9 @@ export default function GenerateTab({
   onGenerate,
   excludedSet,
   onExcludeRow,
+  jackpotWinnersPerDraw,
+  jackpotText,
+  setJackpotText,
 }) {
   const [orientation, setOrientation] = useState("horizontal");
   const [sep, setSep] = useState(", ");
@@ -136,6 +123,8 @@ export default function GenerateTab({
   const [rowSaved, setRowSaved] = useState(null);
 
   const sCount = setsCount === 1 ? "" : "s";
+  const hasWinnerData = Boolean(jackpotWinnersPerDraw);
+  const jackpot = parsePesoAmount(jackpotText);
 
   const formatAll = () => {
     const lines = results.map((r) => r.picks.map(formatNumber).join(sep));
@@ -177,7 +166,7 @@ export default function GenerateTab({
           <SwitchRow
             id="avoidBirthdays"
             label="Avoid birthday range"
-            hint="Weights picks toward 32+, which fewer people play."
+            hint="Favors 32+ and rejects tickets with 4+ numbers from 1–31."
             checked={avoidBirthdays}
             onCheckedChange={setAvoidBirthdays}
           />
@@ -202,6 +191,9 @@ export default function GenerateTab({
               onValueChange={(v) => setSetsCount(v[0])}
             />
           </div>
+          {hasWinnerData && (
+            <JackpotField id="jackpot" value={jackpotText} onChange={setJackpotText} />
+          )}
           <Button size="lg" disabled={loading} onClick={onGenerate} className="w-full">
             {loading ? "Generating…" : `Generate ${setsCount} pick${sCount}`}
           </Button>
@@ -271,6 +263,8 @@ export default function GenerateTab({
                     picks={r.picks}
                     relaxed={r.relaxed}
                     max={max}
+                    jackpotWinnersPerDraw={jackpotWinnersPerDraw}
+                    jackpot={jackpot}
                     onCopy={() => copyRow(i)}
                     onExclude={() => excludeRow(i)}
                     isSaved={excludedSet.has(r.picks.join("-")) || rowSaved === i}
@@ -280,11 +274,7 @@ export default function GenerateTab({
               </ul>
             )}
           </CardContent>
-          {results.length > 0 && max > BIRTHDAY_RANGE_MAX && (
-            <div className="border-t px-6 py-3">
-              <BallLegend />
-            </div>
-          )}
+          {results.length > 0 && <TicketListNotes max={max} hasWinnerData={hasWinnerData} />}
         </Card>
       </div>
     </div>

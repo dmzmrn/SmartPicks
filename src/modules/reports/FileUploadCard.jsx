@@ -30,7 +30,8 @@ export default function FileUploadCard({
         <CardTitle>Historical draws</CardTitle>
         <CardDescription>
           Upload past {gameLabel} results as .txt or .csv, one draw per line. Add the jackpot
-          winner count at the end of a line to unlock the winner analysis.
+          winner count at the end of a line to unlock the winner analysis. Loaded draws stay
+          saved in this browser for this game until you press Clear.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
